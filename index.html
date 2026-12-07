@@ -17,7 +17,7 @@
    LAYOUT: controles + resultados + traza en la primera pantalla; luego un bloque por método. */
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#121619);--panel:light-dark(#f2f4f6,#191f24);--ink:light-dark(#16191c,#e6eaed);--mute:light-dark(#5b646d,#97a2ab);--line:light-dark(#d4dade,#2d363e);--grid:light-dark(#e3e8ec,#232b32);--pen:light-dark(#c4122f,#ff5d70);--fft:light-dark(#1d5bb8,#72a9ff);--half:light-dark(#a8740a,#e8b84e);--ok:light-dark(#1f7a4d,#5fd09a);--hl:light-dark(rgba(196,18,47,.10),rgba(255,93,112,.16));--field:light-dark(#ffffff,#0f1316)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
 h1,h2,h3{font-family:"Barlow Semi Condensed",Barlow,sans-serif;line-height:1.08;text-wrap:balance;margin:0}
 h1{font-size:clamp(32px,4.4vw,48px)}h2{font-size:clamp(26px,3vw,34px)}h3{font-size:19px}
@@ -273,7 +273,7 @@ table{border-collapse:collapse;width:100%;font-size:15px}th,td{padding:6px 8px;b
   <h3>Notas de cálculo</h3>
   <ul>
    <li><b>Réplica exacta</b>: reproduce <code>fourier_freq</code> (FFT de N muestras con <code>np.fft.fft</code>, frecuencia de máxima magnitud con f ≥ 0, incluida 0 Hz) y <code>crossings_freq</code> (recorte de ceros, marcador inicial, cruces por cambio de signo interpolados, <code>freq[pos−1]</code>). Si el pico precede al primer cruce, el script toma <code>freq[−1]</code>; se indica como aviso.</li>
-   <li><b>Análisis mejorado</b>: media eliminada, filtros Butterworth de 2º orden aplicados en ida y vuelta (fase cero, 4º orden efectivo), ventana rectangular (por defecto) o de Hann, relleno de ceros e interpolación parabólica del pico; se excluye 0 Hz. En registros transitorios la ventana de Hann resta peso al inicio y al final del registro y puede desplazar la frecuencia dominante.</li>
+   <li><b>Análisis mejorado</b>: media eliminada, filtros Butterworth de 2º orden aplicados en ida y vuelta (fase cero, 4º orden efectivo), ventana rectangular (por defecto) o de Hann, relleno de ceros e interpolación parabólica del pico; la FFT resta siempre la media y busca el mayor máximo local, de modo que 0 Hz queda excluida. En registros transitorios la ventana de Hann resta peso al inicio y al final del registro y puede desplazar la frecuencia dominante.</li>
    <li><b>PPV por bandas</b>: filtro ideal en el dominio de la frecuencia con transiciones en coseno (fase cero, ganancia unidad en la banda). Las bandas son complementarias: su suma reconstruye la señal, pero el pico de la suma no es la suma de los picos.</li>
    <li>Las frecuencias equivalentes PPV/(2π·PPD) y PPA/(2π·PPV) son exactas para una sinusoide pura y orientativas en señales reales.</li>
    <li>Los cálculos se ejecutan en el navegador; los ficheros cargados no salen del equipo.</li>
@@ -307,26 +307,27 @@ function biquad(x,fs,fc,hp){const w=TAU*fc/fs,c=Math.cos(w),al=Math.sin(w)/(2*Ma
  const y=new Float64Array(x.length);let x1=0,x2=0,y1=0,y2=0;for(let i=0;i<x.length;i++){const v=b0*x[i]+b1*x1+b2*x2-a1*y1-a2*y2;x2=x1;x1=x[i];y2=y1;y1=v;y[i]=v}return y}
 function filtfilt(x,fs,fc,hp){let y=biquad(x,fs,fc,hp);y.reverse();y=biquad(y,fs,fc,hp);return y.reverse()}
 function fourier(data,sr,o){const N=data.length;let x=Float64Array.from(data),M=N;
- if(!o.exact){if(o.win==='hann')for(let i=0;i<N;i++)x[i]*=0.5-0.5*Math.cos(TAU*i/(N-1));M=1;while(M<N)M<<=1;M*=o.pad;const z=new Float64Array(M);z.set(x);x=z}
+ if(!o.exact){const mu=x.reduce((u,v)=>u+v,0)/N;for(let i=0;i<N;i++)x[i]-=mu;if(o.win==='hann')for(let i=0;i<N;i++)x[i]*=0.5-0.5*Math.cos(TAU*i/(N-1));M=1;while(M<N)M<<=1;M*=o.pad;const z=new Float64Array(M);z.set(x);x=z}
  const X=dft(x),K=Math.floor((M-1)/2)+1,df=sr/M,f=new Float64Array(K),mag=new Float64Array(K);
  for(let k=0;k<K;k++){f[k]=k*df;mag[k]=Math.hypot(X.re[k],X.im[k])}
- let kb=o.exact?0:1;for(let k=kb;k<K;k++)if(mag[k]>mag[kb])kb=k;let fd=kb*df;
- if(!o.exact&&kb>0&&kb<K-1){const a=mag[kb-1],b=mag[kb],c=mag[kb+1],den=a-2*b+c;if(den!==0)fd=(kb+0.5*(a-c)/den)*df}
+ let kb=0;if(o.exact){for(let k=1;k<K;k++)if(mag[k]>mag[kb])kb=k}else{kb=-1;for(let k=1;k<K-1;k++)if(mag[k]>=mag[k-1]&&mag[k]>=mag[k+1]&&(kb<0||mag[k]>mag[kb]))kb=k;if(kb<0){kb=1;for(let k=2;k<K;k++)if(mag[k]>mag[kb])kb=k}}let fd=kb*df;
+ if(!o.exact&&kb>0&&kb<K-1&&mag[kb]>=mag[kb-1]&&mag[kb]>=mag[kb+1]){const a=mag[kb-1],b=mag[kb],c=mag[kb+1],den=a-2*b+c;if(den!==0)fd=(kb+Math.max(-0.5,Math.min(0.5,0.5*(a-c)/den)))*df}
  const pk=[];for(let k=1;k<K-1;k++)if(mag[k]>mag[k-1]&&mag[k]>=mag[k+1])pk.push(k);if(mag[0]>mag[1])pk.push(0);pk.sort((a,b)=>mag[b]-mag[a]);
  let s2=0,s2f=0,s1=0,s1f=0;for(let k=1;k<K;k++){const p=mag[k]*mag[k];s2+=p;s2f+=p*f[k];s1+=mag[k];s1f+=mag[k]*f[k]}
  return{f,mag,df,M,N,fd,kb,peaks:pk.slice(0,8).map(k=>({f:f[k],m:mag[k]})),cen:s2f/s2,mf:s1f/s1}}
-function crossings(data,sr){let d=Array.from(data),off=0,warn='';
+function crossings(data,sr,imp){let d=Array.from(data),off=0,warn='';
  if(d[0]===0){let s=0;while(s<d.length&&d[s]===0)s++;let e=d.length;while(e>s&&d[e-1]===0)e--;d=d.slice(s,e);off=s;
   if(d.length){if(d[0]>0){d.unshift(-1e-8);off--}else if(d[0]<0){d.unshift(1e-9);off--}}}
  const n=d.length,sb=v=>v<0||Object.is(v,-0);let ppvmax=0,pi=0;for(let i=0;i<n;i++){const a=Math.abs(d[i]);if(a>ppvmax){ppvmax=a;pi=i}}
  const idx=[];for(let i=0;i<n-1;i++)if(sb(d[i])!==sb(d[i+1]))idx.push(i);
  const ppv=new Float64Array(idx.length);for(let j=0;j<idx.length-1;j++){let m=0;for(let i=idx[j];i<idx[j+1];i++)m=Math.max(m,Math.abs(d[i]));ppv[j]=m}
  const cr=idx.map(i=>i-d[i]/(d[i+1]-d[i])),freq=[];for(let j=0;j<cr.length-1;j++)freq.push(sr/((cr[j+1]-cr[j])*2));
- let pos=cr.findIndex(c=>c-pi>0),fp=NaN,ok=false;
+ let pos=cr.findIndex(c=>c-pi>0),fp=NaN,ok=false,pj=-1;
  if(pos<0){warn='No hay cruce por cero posterior a la PPV: el script fallaría en este punto.'}
- else if(pos===0){warn='La PPV precede al primer cruce: el script devuelve freq[−1] (último semiciclo).';fp=freq[freq.length-1];ok=freq.length>0}
- else{fp=freq[pos-1];ok=true}
- return{fp,ppvmax,pi:pi+off,freq,ppv,cr,tc:cr.map(c=>(c+off)/sr),pos,ok,warn}}
+ else if(pos===0&&imp){fp=sr/(4*(cr[0]-pi));ok=isFinite(fp);warn='La PPV está en el semiciclo inicial, incompleto: f estimada con el cuarto de periodo entre el pico y el primer cruce.'}
+ else if(pos===0){warn='La PPV precede al primer cruce: el script devuelve freq[−1] (último semiciclo).';pj=freq.length-1;fp=freq[pj];ok=freq.length>0}
+ else{pj=pos-1;fp=freq[pj];ok=true}
+ return{fp,ppvmax,pi:pi+off,freq,ppv,cr,tc:cr.map(c=>(c+off)/sr),pos,pj,ok,warn}}
 function lim(norm,typ,f){if(!(f>0))return NaN;
  if(norm==='une'){const T={1:[20,0.212,100],2:[9,0.095,45],3:[4,0.042,20]}[typ];if(f<2)return NaN;if(f<15)return T[0];if(f<=75)return TAU*f*T[1];return T[2]}
  const L={1:[20,40,50],2:[5,15,20],3:[3,8,10]}[typ];if(f<1)return NaN;if(f<10)return L[0];if(f<50)return L[0]+(L[1]-L[0])*(f-10)/40;if(f<100)return L[1]+(L[2]-L[1])*(f-50)/50;return L[2]}
@@ -335,7 +336,7 @@ function sdof(ag,dt,fr,xi){const out=[];for(const f of fr){const w=TAU*f,k=w*w,c
 function bandSetup(p){let M=1;while(M<2*p.length)M<<=1;const re=new Float64Array(M),im=new Float64Array(M);re.set(p);fft2(re,im);let et=0;for(let k=0;k<M;k++)et+=re[k]*re[k]+im[k]*im[k];return{re,im,M,N:p.length,et}}
 function bandMask(f,lo,hi,dl){const T=x=>x<-dl?0:x>dl?1:0.5+0.5*Math.sin(Math.PI*x/(2*dl));return f<=0?0:T(Math.log2(f/lo))*(1-T(Math.log2(f/hi)))}
 function bandSig(B,sr,fc,n){const lo=fc*Math.pow(2,-1/(2*n)),hi=fc*Math.pow(2,1/(2*n)),dl=1/(6*n),M=B.M,re=new Float64Array(M),im=new Float64Array(M);let e=0;
- for(let k=0;k<M;k++){const w=bandMask((k<=M/2?k:M-k)*sr/M,lo,hi,dl);re[k]=B.re[k]*w;im[k]=-B.im[k]*w;e+=(B.re[k]*B.re[k]+B.im[k]*B.im[k])*w*w}
+ for(let k=0;k<M;k++){const w=bandMask((k<=M/2?k:M-k)*sr/M,lo,hi,dl);re[k]=B.re[k]*w;im[k]=-B.im[k]*w;e+=(B.re[k]*B.re[k]+B.im[k]*B.im[k])*w}
  fft2(re,im);const y=new Float64Array(B.N);let pk=0,ip=0;for(let i=0;i<B.N;i++){y[i]=re[i]/M;if(Math.abs(y[i])>pk){pk=Math.abs(y[i]);ip=i}}return{fc,lo,hi,y,ppv:pk,ip,frac:e/B.et}}
 /*CORE-END*/
 const $=id=>document.getElementById(id);
@@ -404,7 +405,7 @@ function synth(sr){const dur=Math.max(0.05,+$('synD').value||0.5),N=Math.round(d
  const ns=(+$('synN').value||0)/100*am;if(ns>0)for(let i=0;i<N;i++){const u=1-R(),v=R();d[i]+=ns*Math.sqrt(-2*Math.log(u))*Math.cos(TAU*v)}return d}
 function synRows(){$('synB').innerHTML=syn.map((r,i)=>`<tr><td>${i+1}</td>${r.map((v,j)=>`<td><input type="number" step="any" data-i="${i}" data-j="${j}" value="${v}" aria-label="componente ${i+1} campo ${j+1}"></td>`).join('')}<td><button type="button" data-del="${i}" aria-label="Quitar componente ${i+1}" style="min-height:36px;padding:2px 10px">×</button></td></tr>`).join('')}
 function parseCsv(txt){const L=txt.split(/\r?\n/).filter(s=>s.trim());if(!L.length)return null;
- const dl=[',',';','\t'].map(c=>[c,L[Math.min(L.length-1,5)].split(c).length]).sort((a,b)=>b[1]-a[1])[0][0];
+ const sm=L.slice(L.length>>1,(L.length>>1)+5).join('\n'),dl=sm.includes(';')?';':sm.includes('\t')?'\t':',';
  const tok=s=>s.split(dl).map(v=>v.trim().replace(/^"|"$/g,''));const num=v=>{if(dl!==',')v=v.replace(',','.');return v===''?NaN:Number(v)};
  let i0=L.findIndex(s=>{const t=tok(s);return t.length>0&&t.every(v=>isFinite(num(v)))});if(i0<0)return null;
  const nc=tok(L[i0]).length,hd=i0>0&&tok(L[i0-1]).length===nc?tok(L[i0-1]):Array.from({length:nc},(_,k)=>'Columna '+(k+1));
@@ -429,14 +430,14 @@ function analyze(){const src=$('src').value,exact=document.querySelector('[name=
  let p=raw;if(!exact){p=Float64Array.from(raw);if($('oMean').value==='1'){const m=p.reduce((a,b)=>a+b,0)/p.length;p=p.map(v=>v-m)}
   const hp=+$('oHp').value,lp=+$('oLp').value;if(hp>0&&hp<sr/2)p=filtfilt(p,sr,hp,true);if(lp>0&&lp<sr/2)p=filtfilt(p,sr,lp,false)}
  const N=p.length,dt=1/sr,tms=Float64Array.from({length:N},(_,i)=>i*dt*1000);
- const ff=fourier(p,sr,{exact,win:$('oWin').value,pad:+$('oPad').value}),cr=crossings(p,sr);
+ const ff=fourier(p,sr,{exact,win:$('oWin').value,pad:+$('oPad').value}),cr=crossings(p,sr,!exact);
  let PPV=0,iP=0;for(let i=0;i<N;i++)if(Math.abs(p[i])>PPV){PPV=Math.abs(p[i]);iP=i}
  const vm=p.reduce((a,b)=>a+b,0)/N,vz=p.map(v=>v-vm),d=new Float64Array(N);for(let i=1;i<N;i++)d[i]=d[i-1]+(vz[i]+vz[i-1])*dt/2;
  {let st=0,sx=0,sxx=0,sxy=0;for(let i=0;i<N;i++){sx+=i;sxx+=i*i;sxy+=i*d[i];st+=d[i]}const b=(N*sxy-sx*st)/(N*sxx-sx*sx),a=(st-b*sx)/N;for(let i=0;i<N;i++)d[i]-=a+b*i}
  const ac=new Float64Array(N);for(let i=0;i<N;i++){const a=p[Math.max(0,i-1)],b=p[Math.min(N-1,i+1)];ac[i]=(b-a)/((Math.min(N-1,i+1)-Math.max(0,i-1))*dt)}
- const PPD=Math.max(...d.map(Math.abs)),PPA=Math.max(...ac.map(Math.abs));
- const en=new Float64Array(N);for(let i=1;i<N;i++)en[i]=en[i-1]+(p[i]*p[i]+p[i-1]*p[i-1])*dt/2;const E=en[N-1]||1;for(let i=0;i<N;i++)en[i]/=E;
- const t5=en.findIndex(v=>v>=0.05)*dt,t95=en.findIndex(v=>v>=0.95)*dt;
+ let PPD=0,PPA=0;for(let i=0;i<N;i++){PPD=Math.max(PPD,Math.abs(d[i]));PPA=Math.max(PPA,Math.abs(ac[i]))}
+ const en=new Float64Array(N);for(let i=1;i<N;i++)en[i]=en[i-1]+(p[i]*p[i]+p[i-1]*p[i-1])*dt/2;const E=en[N-1]>0?en[N-1]:1;for(let i=0;i<N;i++)en[i]/=E;
+ const t5=en[N-1]>0?en.findIndex(v=>v>=0.05)*dt:NaN,t95=en[N-1]>0?en.findIndex(v=>v>=0.95)*dt:NaN;
  const nw=+$('nw').value,hop=Math.max(1,nw/8),nfft=nw*2,nx=Math.max(1,Math.floor((N-nw)/hop)+1),ny=nfft/2,sv=new Float32Array(nx*ny),hw=Float64Array.from({length:nw},(_,i)=>0.5-0.5*Math.cos(TAU*i/(nw-1)));let smax=1e-30;
  for(let i=0;i<nx;i++){const re=new Float64Array(nfft),im=new Float64Array(nfft);for(let k=0;k<nw;k++)re[k]=(p[i*hop+k]||0)*hw[k];fft2(re,im);for(let j=0;j<ny;j++){const m=Math.hypot(re[j],im[j]);sv[i*ny+j]=m;if(m>smax)smax=m}}
  for(let q=0;q<sv.length;q++)sv[q]=(20*Math.log10(sv[q]/smax+1e-12)+60)/60;
@@ -451,7 +452,7 @@ function render(){const has=!!S;
  $('kFd').textContent=nf(ff.fd,2)+' Hz';$('kFp').textContent=nf(cr.fp,2)+' Hz';$('kPpv').textContent=nf(PPV)+' mm/s';$('kPpvT').textContent=`mm/s · en t = ${nf(S.tP*1000,1)} ms`;
  $('pkB').innerHTML=ff.peaks.map((k,i)=>`<tr${i===0?' style="color:var(--fft);font-weight:600"':''}><td>${i+1}</td><td>${nf(k.f,2)}</td><td>${nf(k.m,3)}</td><td>${nf(100*k.m/ff.peaks[0].m,1)}</td></tr>`).join('');
  $('fftI').textContent=`N = ${S.N} muestras${S.exact?'':` → ${ff.M} con relleno`} · Δf = ${nf(ff.df,3)} Hz · centroide espectral ${nf(ff.cen,1)} Hz`+(S.exact&&ff.kb===0?' · El máximo está en 0 Hz (componente continua): pruebe el análisis mejorado.':'');
- const hc=cr.freq.map((f,j)=>({j,t:cr.tc[j]*1000,T:(cr.tc[j+1]-cr.tc[j])*1000,f,v:cr.ppv[j]}));S.hc=hc;const pj=cr.pos>0?cr.pos-1:cr.pos===0?hc.length-1:-1;
+ const hc=cr.freq.map((f,j)=>({j,t:cr.tc[j]*1000,T:(cr.tc[j+1]-cr.tc[j])*1000,f,v:cr.ppv[j]}));S.hc=hc;const pj=cr.pj;
  $('hcB').innerHTML=hc.slice(0,400).map(h=>`<tr${h.j===pj?' style="color:var(--pen);font-weight:600"':''}><td>${h.j+1}</td><td>${nf(h.t,1)}</td><td>${nf(h.T,2)}</td><td>${nf(h.f,2)}</td><td>${nf(h.v,3)}</td></tr>`).join('');
  $('hcI').textContent=`${cr.cr.length} cruces · ${hc.length} semiciclos`+(hc.length>400?' (se muestran 400)':'')+(cr.warn?' · '+cr.warn:'');
  const fvd=PPV/(TAU*S.PPD),fav=S.PPA/(TAU*PPV);let ip=0;S.psv.forEach((v,i)=>{if(v>S.psv[ip])ip=i});
@@ -470,7 +471,7 @@ function bandList(n){const o=[],fmax=Math.min(250,S.sr/2/1.2);for(let j=-60;j<=3
 function bands(){const n=+$('bW').value;if(bAuto)$('bFc').value=(+S.ff.fd.toFixed(2)>0?+S.ff.fd.toFixed(2):S.cr.fp.toFixed(2));
  const fc=Math.max(0.5,+$('bFc').value||S.ff.fd);S.bl=bandList(n).map(f=>bandSig(S.B,S.sr,f,n));S.bs=bandSig(S.B,S.sr,fc,n);S.bn=n;
  const b=S.bs;$('bPpv').textContent=nf(b.ppv)+' mm/s';
- $('bInfo').textContent=`Banda ${nf(b.lo,1)}–${nf(b.hi,1)} Hz · pico en t = ${nf(b.ip/S.sr*1000,1)} ms · ${nf(100*b.ppv/S.PPV,1)} % de la PPV total · ${nf(100*b.frac,1)} % de la energía del registro. Compárese con la amplitud media espectral, 2|X|/N = ${nf(2*S.ff.mag[S.ff.kb]/S.N,3)} mm/s a la f dominante (ventana rectangular).`+(b.hi-b.lo<2/S.T?` Aviso: la banda (${nf(b.hi-b.lo,1)} Hz) es más estrecha que unas dos veces la resolución del registro (1/T = ${nf(1/S.T,2)} Hz); el pico de banda se subestima. Usa bandas de octava o un registro más largo.`:'')}
+ $('bInfo').textContent=`Banda ${nf(b.lo,1)}–${nf(b.hi,1)} Hz · pico en t = ${nf(b.ip/S.sr*1000,1)} ms · ${nf(100*b.ppv/S.PPV,1)} % de la PPV total · ${nf(100*b.frac,1)} % de la energía del registro asignada a la banda. Compárese con la amplitud media espectral, 2|X|/N = ${nf(2*S.ff.mag[S.ff.kb]/S.N,3)} mm/s a la f dominante (ventana rectangular).`+(b.hi-b.lo<2/S.T?` Aviso: la banda (${nf(b.hi-b.lo,1)} Hz) es más estrecha que unas dos veces la resolución del registro (1/T = ${nf(1/S.T,2)} Hz); el pico de banda se subestima. Usa bandas de octava o un registro más largo.`:'')}
 function pickBand(f){if(!S||!S.bl)return;const n=S.bn;let best=S.bl[0];for(const b of S.bl)if(Math.abs(Math.log2(b.fc/f))<Math.abs(Math.log2(best.fc/f)))best=b;bAuto=false;$('bFc').value=+best.fc.toFixed(2);render()}
 function typOpts(){const n=$('nrm').value,v=$('typ').value;$('typ').innerHTML=(n==='une'?['I · edificios industriales, estructuras resistentes','II · viviendas, oficinas, estructuras de resistencia media','III · estructuras sensibles, monumentos']:['Línea 1 · edificios comerciales e industriales','Línea 2 · viviendas y similares','Línea 3 · estructuras especialmente sensibles']).map((t,i)=>`<option value="${i+1}">${t}</option>`).join('');if(v)$('typ').value=v}
 function crit(){const n=$('nrm').value,ty=+$('typ').value||2,thr=(+$('thr').value||0)/100,{cr,PPV}=S;
@@ -483,12 +484,12 @@ function crit(){const n=$('nrm').value,ty=+$('typ').value||2,thr=(+$('thr').valu
 
 /* ---------- gráficos ---------- */
 const CH=[
- new Chart('fWave',()=>{if(!S)return null;const c=S.cr,m=S.PPV*1.18||1,b=[];const pj=c.pos>0?c.pos-1:-1;if(pj>=0)b.push({x0:c.tc[pj]*1e3,x1:c.tc[pj+1]*1e3,c:'--hl'});const tc=c.tc.map(v=>v*1e3);
+ new Chart('fWave',()=>{if(!S)return null;const c=S.cr,m=S.PPV*1.18||1,b=[];const pj=c.pj;if(pj>=0)b.push({x0:c.tc[pj]*1e3,x1:c.tc[pj+1]*1e3,c:'--hl'});else if(c.pos===0&&c.ok)b.push({x0:0,x1:c.tc[0]*1e3,c:'--hl'});const tc=c.tc.map(v=>v*1e3);
   const se=[];if(!S.exact)se.push({t:'line',x:S.tms,y:S.raw,c:'--mute',w:1,d:[2,2]});se.push({t:'line',x:S.tms,y:S.p,c:'--pen',w:1.4},{t:'pts',x:tc,y:tc.map(()=>0),c:'--mute',s:'+',r:4,w:1},{t:'pts',x:tc,y:Array.from(c.ppv),c:'--half',s:'x',r:3.5,w:1.4});
   return{x:[0,S.T*1e3],y:[-m,m],xn:'t (ms)',yn:'v (mm/s)',zero:true,bands:b,series:se,marks:[{x:S.tP*1e3,c:'--ink',d:[3,3],t:`PPV ${nf(S.PPV)} mm/s · ${nf(c.fp,1)} Hz`}]}}),
  new Chart('fSpec',()=>{if(!S)return null;const F=S.ff,fm=S.fmax;let ym=0,cnt=0;for(let k=0;k<F.f.length&&F.f[k]<=fm;k++){ym=Math.max(ym,F.mag[k]);cnt++}
   return{x:[0,fm],y:[0,ym*1.12||1],xn:'f (Hz)',yn:'|X(f)|',series:[{t:cnt<=420?'stem':'line',x:F.f,y:F.mag,c:'--fft',w:cnt<=420?1.2:1.6}],marks:[{x:F.fd,c:'--fft',t:`dominante ${nf(F.fd,2)} Hz`},{x:S.cr.fp,c:'--pen',d:[4,3],t:`principal ${nf(S.cr.fp,2)} Hz`}]}}),
- new Chart('fHalf',()=>{if(!S)return null;const h=S.hc,pj=S.cr.pos>0?S.cr.pos-1:-1;return{x:[0,S.fmax],y:[0,S.PPV*1.15||1],xn:'f (Hz)',yn:'ppv (mm/s)',
+ new Chart('fHalf',()=>{if(!S)return null;const h=S.hc,pj=S.cr.pj;return{x:[0,S.fmax],y:[0,S.PPV*1.15||1],xn:'f (Hz)',yn:'ppv (mm/s)',
   series:[{t:'pts',x:h.map(q=>q.f),y:h.map(q=>q.v),c:'--half',r:3.5,a:.75},...(pj>=0?[{t:'pts',x:[h[pj].f],y:[h[pj].v],c:'--pen',r:7,ring:true}]:[])],marks:[{x:S.ff.fd,c:'--fft',d:[4,3],t:'f dominante FFT'}]}}),
  new Chart('fCrit',()=>{if(!S)return null;const n=$('nrm').value,ty=+$('typ').value||2,thr=(+$('thr').value||0)/100,fs=[];for(let i=0;i<=240;i++)fs.push(Math.pow(10,i/240*Math.log10(250)));
   const yh=Math.max(200,S.PPV*2),yl=Math.min(0.1,Math.max(1e-3,S.PPV/5)),h=S.hc.filter(q=>q.v>=thr*S.PPV),se=[];
@@ -552,7 +553,7 @@ $('dlPdf').addEventListener('click',async()=>{if(!S)return;const st=$('dlM');st.
  if(!S.exact)pr.push(['Preprocesado',`media ${$('oMean').value==='1'?'eliminada':'conservada'} · paso alto ${+$('oHp').value>0?$('oHp').value+' Hz':'no'} · paso bajo ${+$('oLp').value>0?$('oLp').value+' Hz':'no'} · ventana ${$('oWin').selectedOptions[0].text} · relleno ×${$('oPad').value}`]);
  TB(['Parámetro','Valor'],pr.map(r=>[r[0],r[1]]),[50,130]);
  if(S.src==='syn'){y+=2;P(`Señal sintética: v(t) = suma de A·sin(2pi·f·(t-t0))·exp(-b·(t-t0)), t >= t0. Ruido ${$('synN').value} % de A máx., semilla ${$('synS').value}.`);TB(['Componente','A (mm/s)','f (Hz)','t0 (ms)','b (1/s)'],syn.map((r,i)=>[String(i+1),...r.map(v=>nf(v,2))]),[30,37.5,37.5,37.5,37.5])}
- H('2. Resultados principales');const pj=S.cr.pos>0?S.cr.pos-1:-1;
+ H('2. Resultados principales');const pj=S.cr.pj;
  TB(['Magnitud','Valor'],[['Frecuencia dominante (FFT)',nf(S.ff.fd,2)+' Hz'],['Frecuencia principal (semiperiodo)',nf(S.cr.fp,2)+' Hz'],['PPV',nf(S.PPV)+' mm/s en t = '+nf(S.tP*1000,1)+' ms'],['PPD (desplazamiento pico)',nf(S.PPD,4)+' mm'],['PPA (aceleración pico)',nf(S.PPA/9806.65,3)+' g'],['Duración significativa 5–95 %',nf((S.t95-S.t5)*1000,1)+' ms'],['Criterio · frecuencia principal',$('vP').textContent],['Criterio · peor semiciclo',$('vW').textContent]],[80,100]);
  y+=2;K('fWave');P('Registro de velocidad con cruces por cero (+), PPV de cada semiciclo (x) y semiciclo de la PPV sombreado.',8.5);IMG('fWave');
  H('3. Método 1 · FFT');P('Frecuencia dominante: la de mayor magnitud del espectro |X(f)|. Resolución df = fs/N; el relleno de ceros interpola el espectro y la interpolación parabólica estima el pico entre muestras espectrales.',9);IMG('fSpec');

@@ -10,6 +10,7 @@ Aplicación web interactiva para **aprender y enseñar** el análisis de frecuen
 |---|---|
 | `index.html` | App interactiva (un único fichero HTML con todo el código). |
 | `blasting_frecuency.py` | Script original en Python (FFT y técnica del semiperiodo). |
+| `tests/` | Batería de pruebas automáticas (pytest + Playwright). |
 | `README.md` | Este documento. |
 | `LICENSE` | Licencia MIT. |
 
@@ -36,14 +37,14 @@ señal ──► (preprocesado) ──► Método 1: FFT ───────�
 | Sintética | Suma de componentes `A·sin(2πf(t−t₀))·e^(−b(t−t₀))` para t ≥ t₀, con ruido gaussiano opcional (semilla fija para que sea reproducible). Incluye presets: voladura secuenciada, barreno único y onda superficial de baja frecuencia. Las componentes se pueden editar, añadir y quitar. |
 | Ejemplo 1 del script | Onda amortiguada de 10 Hz, 0,4 s, fs = 2048 Hz. |
 | Ejemplo 2 del script | 10 Hz durante 0,2 s seguida de 30 Hz durante 0,2 s. Muestra la diferencia entre la frecuencia dominante y la principal. |
-| Fichero del sismógrafo | CSV o TXT con separador coma, punto y coma o tabulador, y cabecera opcional. Admite el formato del script (`Time`, `Channel: 1…6`). Si hay columna de tiempo, el muestreo se calcula a partir de ella. Se puede cargar el fichero o pegar los datos. |
+| Fichero del sismógrafo | CSV o TXT con separador coma, punto y coma (admite coma decimal) o tabulador, y cabecera opcional. Admite el formato del script (`Time`, `Channel: 1…6`). Si hay columna de tiempo, el muestreo se calcula a partir de ella. Se puede cargar el fichero o pegar los datos. |
 
 Las unidades de entrada (mm/s, cm/s, m/s, in/s) se convierten internamente a mm/s.
 
 ### 2. Modo de análisis
 
 - **Réplica exacta del script.** Analiza la señal tal como llega, sin preprocesar. Hace la FFT de las N muestras sin ventana y busca el máximo con f ≥ 0, incluido 0 Hz. Reproduce `crossings_freq` paso a paso: recorte de ceros, marcador inicial, cruces por cambio de signo y `freq[pos−1]`. Se ha comprobado que da los mismos valores que el script con numpy en los dos ejemplos.
-- **Análisis mejorado.** Aplica el preprocesado y las técnicas descritas más abajo, y excluye 0 Hz de la búsqueda del pico.
+- **Análisis mejorado.** Aplica el preprocesado y las técnicas descritas más abajo. La FFT resta siempre la media y toma el mayor máximo local, de modo que 0 Hz queda excluida. Si la PPV cae en el semiciclo inicial, que está incompleto, la frecuencia principal se estima con el cuarto de periodo entre el pico y el primer cruce; el script tomaría en ese caso el último semiciclo del registro (`freq[−1]`), y la réplica exacta mantiene ese comportamiento con un aviso.
 
 ### 3. Resultados y gráficas
 
@@ -140,7 +141,7 @@ Para asociar una velocidad pico a una frecuencia, la app:
 
 1. Filtra la señal en una banda (1/3 de octava u octava) centrada en la frecuencia elegida. Usa un filtro ideal en el dominio de la frecuencia: ganancia unidad dentro de la banda, transiciones suaves en coseno y fase cero.
 2. Vuelve al dominio del tiempo y toma el pico de la señal filtrada: la **PPV de banda**.
-3. Calcula también la fracción de la energía del registro contenida en la banda.
+3. Calcula también la fracción de la energía del registro asignada a la banda. Las fracciones de todas las bandas suman el 100 %.
 
 Las bandas son complementarias: la suma de todas reconstruye la señal. Sin embargo, **el pico de la suma no es la suma de los picos**, porque los máximos de cada banda ocurren en instantes distintos. Ninguna PPV de banda coincide con la PPV del registro.
 
@@ -214,6 +215,27 @@ Se evalúa la frecuencia principal y, de forma más exigente, cada semiciclo cuy
 - Los filtros son de 2º orden por pasada. Para trabajos profesionales se recomiendan los filtros y la instrumentación especificados en la norma aplicable.
 - La integración para obtener el desplazamiento es sensible a la deriva y al filtro paso alto elegido.
 - Los cálculos se ejecutan en el navegador; los ficheros cargados no se envían a ningún servidor.
+
+## Pruebas automáticas
+
+La carpeta `tests/` contiene 310 pruebas que se ejecutan en Chromium con Playwright:
+
+| Fichero | Pruebas | Qué comprueba |
+|---|---|---|
+| `test_core.py` | 247 | Cálculos de la app frente a numpy y scipy, y frente a la lógica de `blasting_frecuency.py` (copiada literalmente en `ref_script.py`): FFT, semiperiodo, filtros, espectro de respuesta, umbrales de las normas y PPV por bandas. |
+| `test_ui.py` | 50 | Interfaz completa: todas las combinaciones de fuente y modo, lectura de distintos formatos de CSV, registros largos, gráficos, criterio de daños, tema oscuro y pantallas estrechas. |
+| `test_descargas.py` | 9 | CSV de datos simulados (compatible con el script) e informe PDF. |
+| `test_estatico.py` | 4 | Sintaxis JavaScript, estructura del HTML y recursos externos. |
+
+Ejecución, desde la raíz del repositorio:
+
+```bash
+pip install -r tests/requirements.txt
+python -m playwright install chromium
+pytest -q tests
+```
+
+Requisitos adicionales: `node` (comprobación de sintaxis) y `pdfinfo`/`pdftotext` (paquete `poppler-utils`). El test del informe PDF carga jsPDF de cdnjs; sin conexión, se puede usar una copia local con `npm i jspdf@2.5.1`. La ejecución completa tarda unos 4 minutos.
 
 ## Licencia
 

@@ -1,0 +1,5 @@
+pytest
+playwright
+numpy
+scipy
+pandas
