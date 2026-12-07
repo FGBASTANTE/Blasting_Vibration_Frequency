@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frecuencia de vibración en voladuras</title>
+<meta name="claude:search" content="Herramienta interactiva para analizar registros de sismógrafo de voladuras: calcula la frecuencia dominante por FFT, la frecuencia principal por la técnica del semiperiodo (cruces por cero) y la velocidad pico de partícula. Añade filtrado, espectrograma, desplazamiento y aceleración, espectro de respuesta y comprobación frente a criterios de daño UNE 22381 y DIN 4150-3. Permite descargar las señales simuladas en CSV y un informe en PDF. Herramienta docente con gráficas sobre papel de registro.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600;700&display=swap">
+<style>
+/* VOICE: técnico y sobrio, como un informe de vibraciones de obra.
+   IDEA: el registro del sismógrafo sobre papel milimetrado.
+   PICTURE: la traza de velocidad con sus cruces por cero y la PPV, grande arriba.
+   COLOUR and TYPE: blanco/grafito, pluma roja del sismógrafo, azul para el espectro, ocre para semiciclos; Barlow.
+   LAYOUT: controles + resultados + traza en la primera pantalla; luego un bloque por método. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121619);--panel:light-dark(#f2f4f6,#191f24);--ink:light-dark(#16191c,#e6eaed);--mute:light-dark(#5b646d,#97a2ab);--line:light-dark(#d4dade,#2d363e);--grid:light-dark(#e3e8ec,#232b32);--pen:light-dark(#c4122f,#ff5d70);--fft:light-dark(#1d5bb8,#72a9ff);--half:light-dark(#a8740a,#e8b84e);--ok:light-dark(#1f7a4d,#5fd09a);--hl:light-dark(rgba(196,18,47,.10),rgba(255,93,112,.16));--field:light-dark(#ffffff,#0f1316)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+h1,h2,h3{font-family:"Barlow Semi Condensed",Barlow,sans-serif;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.4vw,48px)}h2{font-size:clamp(26px,3vw,34px)}h3{font-size:19px}
+p{max-width:70ch}a{color:var(--fft)}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.fig{position:relative;min-height:340px}.fig>canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+.mute{color:var(--mute)}.small{font-size:14px}
+label{font-size:14px;color:var(--mute);display:grid;gap:4px}
+input,select,textarea,button{font:inherit;font-size:16px;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:8px 10px}
+input[type=checkbox]{min-height:0;width:20px;height:20px;accent-color:var(--pen)}
+button{cursor:pointer;background:var(--panel);font-weight:600}button:hover{border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--fft);outline-offset:2px}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}th{font-weight:600;color:var(--mute)}
+.rd{position:absolute;right:10px;top:6px;font-size:13px;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:1px 6px;pointer-events:none;display:none}
+.sel{position:absolute;top:10px;bottom:40px;background:rgba(29,91,184,.15);border-inline:1px solid var(--fft);display:none;pointer-events:none}
+.lg{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute);margin-top:8px}.lg i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:6px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.hero{background:var(--panel);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:24px 24px;border-bottom:1px solid var(--line)}
+.top{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px 40px;align-items:end}
+.ctl{display:flex;flex-wrap:wrap;gap:12px;margin-top:18px}.ctl>label{flex:1 1 140px}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.kpi{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.kpi b{display:block;font:700 clamp(28px,3.4vw,40px)/1.05 "Barlow Semi Condensed",sans-serif;white-space:nowrap}
+.kpi span{font-size:14px;color:var(--mute)}
+.kpi.f b{color:var(--fft)}.kpi.p b{color:var(--pen)}
+#fWave{min-height:380px;margin-top:22px;background:var(--bg);border:1px solid var(--line);border-radius:8px}
+.mode{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin-top:16px;font-size:15px}
+.mode label{display:flex;flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:15px}
+.sub{margin-top:14px;padding:14px;border:1px dashed var(--line);border-radius:8px;background:var(--bg)}
+.opts{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}.opts>label{flex:1 1 130px}
+.dl{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px;align-items:center}
+.syn td,.syn th{padding:4px}.syn input{width:100%;min-width:64px}
+@media(max-width:860px){.top{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="band hero">
+ <div class="wrap">
+  <div class="top">
+   <div>
+    <h1>Frecuencia de vibración en voladuras</h1>
+    <p class="mute">Frecuencia dominante por FFT, frecuencia principal por semiperiodo y velocidad pico de partícula (PPV) a partir de un registro de sismógrafo. Cálculos de <a href="https://github.com/FGBASTANTE/Blasting_Vibration_Frequency">blasting_frecuency.py</a>, ampliados con filtrado, criterios de daño y análisis complementarios. Herramienta con fines docentes: sus resultados no sustituyen un estudio de vibraciones conforme a norma.</p>
+    <div class="ctl">
+     <label>Señal<select id="src"><option value="syn">Sintética · voladura secuenciada</option><option value="ex1">Ejemplo 1 del script · onda amortiguada 10 Hz</option><option value="ex2">Ejemplo 2 del script · 10 Hz + 30 Hz</option><option value="csv">Fichero del sismógrafo (CSV/TXT)</option></select></label>
+     <label>Muestreo (Hz)<input id="sr" type="number" min="64" step="1" value="2048"></label>
+     <label>Unidades de la señal<select id="un"><option value="mm">mm/s</option><option value="cm">cm/s</option><option value="m">m/s</option><option value="in">in/s</option></select></label>
+    </div>
+   </div>
+   <div class="kpis">
+    <div class="kpi f"><span>Frecuencia dominante · FFT</span><b id="kFd">—</b><span>máxima magnitud espectral</span></div>
+    <div class="kpi p"><span>Frecuencia principal · semiperiodo</span><b id="kFp">—</b><span>semiciclo que contiene la PPV</span></div>
+    <div class="kpi"><span>PPV</span><b id="kPpv">—</b><span id="kPpvT">mm/s</span></div>
+    <div class="kpi"><span>Criterio de daño</span><b id="kVer">—</b><span id="kVerT">PPV / umbral</span></div>
+   </div>
+  </div>
+
+  <div id="pSyn" class="sub">
+   <div class="opts" style="margin-top:0">
+    <label>Preset<select id="synP"><option value="seq">Voladura secuenciada (6 barrenos, 25 ms)</option><option value="mono">Barreno único 25 Hz</option><option value="low">Onda superficial de baja frecuencia + ruido</option></select></label>
+    <label>Duración (s)<input id="synD" type="number" min="0.1" step="0.1" value="0.6"></label>
+    <label>Ruido (% de A máx.)<input id="synN" type="number" min="0" step="0.5" value="1.5"></label>
+    <label>Semilla<input id="synS" type="number" step="1" value="7"></label>
+   </div>
+   <div class="scroll" style="margin-top:12px"><table class="syn"><thead><tr><th>Componente</th><th>A (mm/s)</th><th>f (Hz)</th><th>t₀ (ms)</th><th>amortig. b (1/s)</th><th></th></tr></thead><tbody id="synB"></tbody></table></div>
+   <p class="small mute" style="margin:8px 0 0">v(t) = Σ A·sin(2πf(t−t₀))·e<sup>−b(t−t₀)</sup> para t ≥ t₀. Señal sintética de demostración. <button id="synAdd" type="button" style="min-height:36px;padding:4px 10px;margin-left:6px">Añadir componente</button></p>
+  </div>
+
+  <div id="pCsv" class="sub" hidden>
+   <div class="opts" style="margin-top:0">
+    <label>Fichero exportado<input id="csvF" type="file" accept=".csv,.txt,.dat,.tsv"></label>
+    <label>Canal / columna<select id="csvC"></select></label>
+   </div>
+   <label style="margin-top:12px">…o pega aquí los datos (cabecera opcional; separador coma, punto y coma o tabulador)<textarea id="csvT" rows="4" placeholder="Time,Channel: 1,Channel: 2&#10;0.000000,0.0127,-0.0031&#10;0.000488,0.0254,-0.0062"></textarea></label>
+   <p id="csvI" class="small mute" style="margin:6px 0 0">Formato del script: columnas «Time» y «Channel: 1…6». Si hay columna de tiempo, el muestreo se calcula de ella.</p>
+  </div>
+
+  <div class="mode">
+   <label><input type="radio" name="md" value="exact"> Réplica exacta del script</label>
+   <label><input type="radio" name="md" value="imp" checked> Análisis mejorado</label>
+   <span class="small mute" id="mdT">Señal sin preprocesar, FFT de N muestras sin ventana, incluye 0 Hz.</span>
+  </div>
+  <div id="pImp" class="opts">
+   <label>Quitar media<select id="oMean"><option value="1">Sí</option><option value="0">No</option></select></label>
+   <label>Paso alto (Hz, 0 = no)<input id="oHp" type="number" min="0" step="0.5" value="2"></label>
+   <label>Paso bajo (Hz, 0 = no)<input id="oLp" type="number" min="0" step="1" value="200"></label>
+   <label>Ventana FFT<select id="oWin"><option value="rect">Rectangular</option><option value="hann">Hann</option></select></label>
+   <label>Relleno de ceros<select id="oPad"><option value="1">×1 (2ⁿ)</option><option value="2">×2</option><option value="4" selected>×4</option><option value="8">×8</option></select></label>
+  </div>
+
+  <div id="fWave" class="fig"></div>
+  <div class="lg"><span><i style="background:var(--pen)"></i>velocidad analizada</span><span id="lgRaw"><i style="background:var(--mute)"></i>señal original, antes del preprocesado</span><span>＋ cruces por cero</span><span style="color:var(--half)">× PPV de cada semiciclo (dibujada en su cruce inicial)</span><span><i style="background:var(--hl);height:10px"></i>semiciclo de la PPV</span><span>Arrastra para ampliar · doble clic restablece</span></div>
+  <div class="dl"><button id="dlCsv" type="button">Descargar datos simulados (CSV)</button><button id="dlPdf" type="button">Informe PDF</button><span id="dlM" class="small mute" role="status"></span></div>
+ </div>
+</header>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:24px 36px;margin-top:20px}
+.note{font-size:15px;color:var(--mute)}
+.f2{min-height:320px}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="fftS">
+ <div class="wrap">
+  <h2>Método 1 · Transformada rápida de Fourier</h2>
+  <p class="note">La frecuencia dominante es la de mayor magnitud en el espectro |X(f)|, es decir, la que concentra más energía en todo el registro. Su precisión depende de la resolución Δf = f<sub>s</sub>/N.</p>
+  <div class="two">
+   <div><div id="fSpec" class="fig f2"></div>
+    <div class="opts"><label>Frecuencia máx. visible (Hz)<input id="fmx" type="number" min="10" step="10" value="180"></label></div></div>
+   <div>
+    <h3>Picos del espectro</h3>
+    <div class="scroll"><table><thead><tr><th>Pico</th><th>f (Hz)</th><th>|X|</th><th>% máx.</th></tr></thead><tbody id="pkB"></tbody></table></div>
+    <p id="fftI" class="small mute"></p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="hcS" style="background:var(--panel)">
+ <div class="wrap">
+  <h2>Método 2 · Técnica del semiperiodo</h2>
+  <p class="note">Se localizan los cruces por cero (interpolación lineal entre muestras), cada semiciclo da f = f<sub>s</sub> / (2·Δmuestras) y su pico |v|. La frecuencia principal es la del semiciclo que contiene la PPV.</p>
+  <div class="two">
+   <div><div id="fHalf" class="fig f2"></div><div class="lg"><span style="color:var(--half)">● semiciclos (f, ppv)</span><span style="color:var(--pen)">● semiciclo de la PPV</span><span><i style="background:var(--fft)"></i>f dominante FFT</span></div></div>
+   <div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h3>Semiciclos</h3><button id="cpH" type="button">Copiar tabla</button></div>
+    <div class="scroll" style="max-height:340px;overflow-y:auto;margin-top:8px"><table><thead><tr><th>n</th><th>t (ms)</th><th>T/2 (ms)</th><th>f (Hz)</th><th>ppv</th></tr></thead><tbody id="hcB"></tbody></table></div>
+    <p id="hcI" class="small mute"></p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<style>
+.rule{margin-top:18px}.rr{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 6em;gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.rr .tk{position:relative;height:22px;background:linear-gradient(90deg,var(--grid),var(--grid)) center/100% 1px no-repeat}
+.rr .dt{position:absolute;top:50%;width:14px;height:14px;border-radius:50%;transform:translate(-50%,-50%);background:var(--mute)}
+.rr b{text-align:right;white-space:nowrap}
+.ax{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 6em;gap:12px;font-size:13px;color:var(--mute)}.ax div{position:relative;height:18px}.ax div span{position:absolute;transform:translateX(-50%)}
+@media(max-width:600px){.rr,.ax{grid-template-columns:minmax(0,1fr) 5em}.rr .tk{grid-column:1/-1;grid-row:2}.ax>:first-child,.ax>:last-child{display:none}.ax{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="cmpS">
+ <div class="wrap">
+  <h2>Todas las estimaciones de frecuencia</h2>
+  <p class="note">Cuando el registro mezcla llegadas de distinta frecuencia (barrenos secuenciados, ondas superficiales) las estimaciones divergen: la FFT pondera todo el registro; el semiperiodo, solo el instante de la PPV.</p>
+  <div class="rule" id="rule"></div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px"><button id="cpS" type="button">Copiar resumen</button><span id="cpM" class="small mute" style="align-self:center"></span></div>
+ </div>
+</section>
+
+<style>
+.bbtn{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+</style>
+<section class="band" id="bandS" style="background:var(--panel)">
+ <div class="wrap">
+  <h2>PPV por bandas de frecuencia</h2>
+  <p class="note">La FFT indica cuánta energía hay en cada frecuencia, pero no cuándo ni con qué pico. Para asociar una velocidad pico a una frecuencia se filtra la señal en una banda y se mide el pico de la parte filtrada. Pulsa una barra para ver su señal.</p>
+  <div class="two">
+   <div><div id="fBb" class="fig f2"></div><div class="lg"><span><i style="background:var(--fft);height:10px"></i>PPV de cada banda</span><span><i style="background:var(--pen);height:10px"></i>banda seleccionada</span><span><i style="background:var(--ink)"></i>f dominante FFT</span></div></div>
+   <div>
+    <div class="opts" style="margin-top:0">
+     <label>Frecuencia central (Hz)<input id="bFc" type="number" min="1" step="0.1"></label>
+     <label>Ancho de banda<select id="bW"><option value="3">1/3 de octava</option><option value="1">1 octava</option></select></label>
+    </div>
+    <div class="bbtn"><button id="bFd" type="button">Usar f dominante</button><button id="bFp" type="button">Usar f principal</button></div>
+    <div class="verd" style="margin-top:16px"><span class="small mute">PPV en la banda</span><br><b id="bPpv">—</b><p id="bInfo" class="small mute" style="margin:6px 0 0"></p></div>
+   </div>
+  </div>
+  <div id="fBt" class="fig" style="min-height:280px;margin-top:22px"></div>
+  <div class="lg"><span><i style="background:var(--mute)"></i>señal analizada completa</span><span><i style="background:var(--fft)"></i>señal en la banda</span><span>línea discontinua: pico de la banda</span></div>
+ </div>
+</section>
+
+<style>
+.meter{height:14px;border-radius:7px;background:var(--grid);overflow:hidden;margin:8px 0 4px}.meter i{display:block;height:100%;background:var(--ok)}
+.verd b{font:700 30px/1.1 "Barlow Semi Condensed",sans-serif}
+</style>
+<section class="band" id="critS">
+ <div class="wrap">
+  <h2>Criterio de prevención de daños</h2>
+  <p class="note">Par (frecuencia, PPV) frente a los umbrales de la norma elegida. Se evalúa la frecuencia principal y, de forma más exigente, cada semiciclo por encima del umbral de relevancia.</p>
+  <div class="two">
+   <div><div id="fCrit" class="fig f2" style="min-height:360px"></div><div class="lg" id="critL"></div></div>
+   <div>
+    <div class="opts" style="margin-top:0">
+     <label>Norma<select id="nrm"><option value="une">UNE 22381:1993</option><option value="din">DIN 4150-3 (cimentación, corta duración)</option></select></label>
+     <label>Tipo de estructura<select id="typ"></select></label>
+     <label>Semiciclos relevantes (≥ % de PPV)<input id="thr" type="number" min="0" max="100" step="5" value="20"></label>
+    </div>
+    <div class="verd" style="margin-top:16px">
+     <span class="small mute">Frecuencia principal</span><br><b id="vP">—</b>
+     <div class="meter"><i id="mP"></i></div><span id="vPt" class="small mute"></span>
+    </div>
+    <div class="verd" style="margin-top:16px">
+     <span class="small mute">Peor semiciclo</span><br><b id="vW">—</b>
+     <div class="meter"><i id="mW"></i></div><span id="vWt" class="small mute"></span>
+    </div>
+    <p class="small mute">Umbrales tabulados como referencia; contrastar con la edición vigente de la norma y con el estudio de vibraciones del proyecto. PPV en mm/s por componente.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<style>
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:16px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 36px;margin-top:20px}
+.f3{min-height:220px}
+@media(max-width:860px){.grid3,.grid2{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="moreS" style="background:var(--panel)">
+ <div class="wrap">
+  <h2>Análisis complementarios</h2>
+  <h3 style="margin-top:20px">Espectrograma (STFT)</h3>
+  <p class="note">Contenido en frecuencia a lo largo del tiempo: separa llegadas que la FFT global mezcla. Escala de 60 dB.</p>
+  <div id="fSpg" class="fig" style="min-height:300px"></div>
+  <div class="opts"><label>Ventana STFT (muestras)<select id="nw"><option>64</option><option selected>128</option><option>256</option><option>512</option></select></label><span class="small mute" id="spgI" style="align-self:end;flex:2 1 260px"></span></div>
+
+  <h3 style="margin-top:30px">Velocidad, desplazamiento y aceleración</h3>
+  <p class="note">Desplazamiento por integración trapezoidal con corrección lineal de deriva; aceleración por diferencias centrales.</p>
+  <div class="grid3">
+   <div><div id="fV" class="fig f3"></div><p class="small" id="tV"></p></div>
+   <div><div id="fD" class="fig f3"></div><p class="small" id="tD"></p></div>
+   <div><div id="fA" class="fig f3"></div><p class="small" id="tA"></p></div>
+  </div>
+
+  <div class="grid2">
+   <div>
+    <h3>Espectro de respuesta (pseudovelocidad)</h3>
+    <p class="note">Respuesta máxima de un oscilador de un grado de libertad excitado en la base, PSV = ω·u<sub>máx</sub> (Newmark, aceleración media). Indica qué frecuencias propias de estructura se amplifican.</p>
+    <div id="fPsv" class="fig f2"></div>
+    <div class="opts"><label>Amortiguamiento ξ (%)<input id="xi" type="number" min="0.5" max="30" step="0.5" value="5"></label><span id="psvI" class="small mute" style="align-self:end;flex:2 1 220px"></span></div>
+   </div>
+   <div>
+    <h3>Energía acumulada y duración</h3>
+    <p class="note">Integral normalizada de v²; la duración significativa es el intervalo entre el 5 % y el 95 % de la energía.</p>
+    <div id="fEn" class="fig f2"></div>
+    <p id="enI" class="small mute"></p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<style>
+.foot{border-top:1px solid var(--line);font-size:15px}.foot li{margin-bottom:6px;max-width:80ch}
+</style>
+<footer class="band foot">
+ <div class="wrap">
+  <h3>Notas de cálculo</h3>
+  <ul>
+   <li><b>Réplica exacta</b>: reproduce <code>fourier_freq</code> (FFT de N muestras con <code>np.fft.fft</code>, frecuencia de máxima magnitud con f ≥ 0, incluida 0 Hz) y <code>crossings_freq</code> (recorte de ceros, marcador inicial, cruces por cambio de signo interpolados, <code>freq[pos−1]</code>). Si el pico precede al primer cruce, el script toma <code>freq[−1]</code>; se indica como aviso.</li>
+   <li><b>Análisis mejorado</b>: media eliminada, filtros Butterworth de 2º orden aplicados en ida y vuelta (fase cero, 4º orden efectivo), ventana rectangular (por defecto) o de Hann, relleno de ceros e interpolación parabólica del pico; se excluye 0 Hz. En registros transitorios la ventana de Hann resta peso al inicio y al final del registro y puede desplazar la frecuencia dominante.</li>
+   <li><b>PPV por bandas</b>: filtro ideal en el dominio de la frecuencia con transiciones en coseno (fase cero, ganancia unidad en la banda). Las bandas son complementarias: su suma reconstruye la señal, pero el pico de la suma no es la suma de los picos.</li>
+   <li>Las frecuencias equivalentes PPV/(2π·PPD) y PPA/(2π·PPV) son exactas para una sinusoide pura y orientativas en señales reales.</li>
+   <li>Los cálculos se ejecutan en el navegador; los ficheros cargados no salen del equipo.</li>
+  </ul>
+ </div>
+</footer>
+
+<script>
+{
+/*CORE-START*/
+const TAU=2*Math.PI;
+function fft2(re,im){const n=re.length;for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
+ for(let len=2;len<=n;len<<=1){const h=len>>1;for(let k=0;k<h;k++){const a=-TAU*k/len,cr=Math.cos(a),ci=Math.sin(a);for(let i=k;i<n;i+=len){const q=i+h,tr=re[q]*cr-im[q]*ci,ti=re[q]*ci+im[q]*cr;re[q]=re[i]-tr;im[q]=im[i]-ti;re[i]+=tr;im[i]+=ti}}}}
+function dft(x){const n=x.length;if((n&(n-1))===0){const re=Float64Array.from(x),im=new Float64Array(n);fft2(re,im);return{re,im}}
+ let m=1;while(m<2*n-1)m<<=1;const wr=new Float64Array(n),wi=new Float64Array(n);
+ for(let k=0;k<n;k++){const a=Math.PI*((k*k)%(2*n))/n;wr[k]=Math.cos(a);wi[k]=-Math.sin(a)}
+ const ar=new Float64Array(m),ai=new Float64Array(m),br=new Float64Array(m),bi=new Float64Array(m);
+ for(let k=0;k<n;k++){ar[k]=x[k]*wr[k];ai[k]=x[k]*wi[k];br[k]=wr[k];bi[k]=-wi[k];if(k){br[m-k]=wr[k];bi[m-k]=-wi[k]}}
+ fft2(ar,ai);fft2(br,bi);
+ for(let k=0;k<m;k++){const r=ar[k]*br[k]-ai[k]*bi[k],i=ar[k]*bi[k]+ai[k]*br[k];ar[k]=r;ai[k]=-i}
+ fft2(ar,ai);const re=new Float64Array(n),im=new Float64Array(n);
+ for(let k=0;k<n;k++){const cr=ar[k]/m,ci=-ai[k]/m;re[k]=cr*wr[k]-ci*wi[k];im[k]=cr*wi[k]+ci*wr[k]}
+ return{re,im}}
+function example(n){const sr=2048,ts=1/sr;let d=[];
+ if(n===1){const N=Math.ceil(0.4/ts);for(let i=0;i<N;i++){const t=i*ts;d.push(0.75*Math.sin(TAU*10*t)*Math.exp(-8*t))}}
+ else{const N1=Math.ceil(0.2/ts),N2=Math.ceil((0.2+6/30-0.2)/ts);for(let i=0;i<N1;i++){const t=i*ts;d.push(0.75*Math.sin(TAU*10*t)*Math.exp(-8*t))}
+  for(let i=0;i<N2;i++){const t=0.2+i*ts;d.push(0.5*Math.sin(TAU*30*t)*Math.exp(-8*t))}}
+ return{sr,d:Float64Array.from(d)}}
+function biquad(x,fs,fc,hp){const w=TAU*fc/fs,c=Math.cos(w),al=Math.sin(w)/(2*Math.SQRT1_2),a0=1+al;
+ const b0=(hp?(1+c)/2:(1-c)/2)/a0,b1=(hp?-(1+c):(1-c))/a0,b2=b0,a1=-2*c/a0,a2=(1-al)/a0;
+ const y=new Float64Array(x.length);let x1=0,x2=0,y1=0,y2=0;for(let i=0;i<x.length;i++){const v=b0*x[i]+b1*x1+b2*x2-a1*y1-a2*y2;x2=x1;x1=x[i];y2=y1;y1=v;y[i]=v}return y}
+function filtfilt(x,fs,fc,hp){let y=biquad(x,fs,fc,hp);y.reverse();y=biquad(y,fs,fc,hp);return y.reverse()}
+function fourier(data,sr,o){const N=data.length;let x=Float64Array.from(data),M=N;
+ if(!o.exact){if(o.win==='hann')for(let i=0;i<N;i++)x[i]*=0.5-0.5*Math.cos(TAU*i/(N-1));M=1;while(M<N)M<<=1;M*=o.pad;const z=new Float64Array(M);z.set(x);x=z}
+ const X=dft(x),K=Math.floor((M-1)/2)+1,df=sr/M,f=new Float64Array(K),mag=new Float64Array(K);
+ for(let k=0;k<K;k++){f[k]=k*df;mag[k]=Math.hypot(X.re[k],X.im[k])}
+ let kb=o.exact?0:1;for(let k=kb;k<K;k++)if(mag[k]>mag[kb])kb=k;let fd=kb*df;
+ if(!o.exact&&kb>0&&kb<K-1){const a=mag[kb-1],b=mag[kb],c=mag[kb+1],den=a-2*b+c;if(den!==0)fd=(kb+0.5*(a-c)/den)*df}
+ const pk=[];for(let k=1;k<K-1;k++)if(mag[k]>mag[k-1]&&mag[k]>=mag[k+1])pk.push(k);if(mag[0]>mag[1])pk.push(0);pk.sort((a,b)=>mag[b]-mag[a]);
+ let s2=0,s2f=0,s1=0,s1f=0;for(let k=1;k<K;k++){const p=mag[k]*mag[k];s2+=p;s2f+=p*f[k];s1+=mag[k];s1f+=mag[k]*f[k]}
+ return{f,mag,df,M,N,fd,kb,peaks:pk.slice(0,8).map(k=>({f:f[k],m:mag[k]})),cen:s2f/s2,mf:s1f/s1}}
+function crossings(data,sr){let d=Array.from(data),off=0,warn='';
+ if(d[0]===0){let s=0;while(s<d.length&&d[s]===0)s++;let e=d.length;while(e>s&&d[e-1]===0)e--;d=d.slice(s,e);off=s;
+  if(d.length){if(d[0]>0){d.unshift(-1e-8);off--}else if(d[0]<0){d.unshift(1e-9);off--}}}
+ const n=d.length,sb=v=>v<0||Object.is(v,-0);let ppvmax=0,pi=0;for(let i=0;i<n;i++){const a=Math.abs(d[i]);if(a>ppvmax){ppvmax=a;pi=i}}
+ const idx=[];for(let i=0;i<n-1;i++)if(sb(d[i])!==sb(d[i+1]))idx.push(i);
+ const ppv=new Float64Array(idx.length);for(let j=0;j<idx.length-1;j++){let m=0;for(let i=idx[j];i<idx[j+1];i++)m=Math.max(m,Math.abs(d[i]));ppv[j]=m}
+ const cr=idx.map(i=>i-d[i]/(d[i+1]-d[i])),freq=[];for(let j=0;j<cr.length-1;j++)freq.push(sr/((cr[j+1]-cr[j])*2));
+ let pos=cr.findIndex(c=>c-pi>0),fp=NaN,ok=false;
+ if(pos<0){warn='No hay cruce por cero posterior a la PPV: el script fallaría en este punto.'}
+ else if(pos===0){warn='La PPV precede al primer cruce: el script devuelve freq[−1] (último semiciclo).';fp=freq[freq.length-1];ok=freq.length>0}
+ else{fp=freq[pos-1];ok=true}
+ return{fp,ppvmax,pi:pi+off,freq,ppv,cr,tc:cr.map(c=>(c+off)/sr),pos,ok,warn}}
+function lim(norm,typ,f){if(!(f>0))return NaN;
+ if(norm==='une'){const T={1:[20,0.212,100],2:[9,0.095,45],3:[4,0.042,20]}[typ];if(f<2)return NaN;if(f<15)return T[0];if(f<=75)return TAU*f*T[1];return T[2]}
+ const L={1:[20,40,50],2:[5,15,20],3:[3,8,10]}[typ];if(f<1)return NaN;if(f<10)return L[0];if(f<50)return L[0]+(L[1]-L[0])*(f-10)/40;if(f<100)return L[1]+(L[2]-L[1])*(f-50)/50;return L[2]}
+function sdof(ag,dt,fr,xi){const out=[];for(const f of fr){const w=TAU*f,k=w*w,c=2*xi*w,ke=k+2*c/dt+4/(dt*dt);let u=0,v=0,a=-ag[0],um=0;
+ for(let i=1;i<ag.length;i++){const p=-ag[i]+(4/(dt*dt))*u+(4/dt)*v+a+c*((2/dt)*u+v),u1=p/ke,v1=(2/dt)*(u1-u)-v,a1=(4/(dt*dt))*(u1-u)-(4/dt)*v-a;u=u1;v=v1;a=a1;if(Math.abs(u)>um)um=Math.abs(u)}out.push(w*um)}return out}
+function bandSetup(p){let M=1;while(M<2*p.length)M<<=1;const re=new Float64Array(M),im=new Float64Array(M);re.set(p);fft2(re,im);let et=0;for(let k=0;k<M;k++)et+=re[k]*re[k]+im[k]*im[k];return{re,im,M,N:p.length,et}}
+function bandMask(f,lo,hi,dl){const T=x=>x<-dl?0:x>dl?1:0.5+0.5*Math.sin(Math.PI*x/(2*dl));return f<=0?0:T(Math.log2(f/lo))*(1-T(Math.log2(f/hi)))}
+function bandSig(B,sr,fc,n){const lo=fc*Math.pow(2,-1/(2*n)),hi=fc*Math.pow(2,1/(2*n)),dl=1/(6*n),M=B.M,re=new Float64Array(M),im=new Float64Array(M);let e=0;
+ for(let k=0;k<M;k++){const w=bandMask((k<=M/2?k:M-k)*sr/M,lo,hi,dl);re[k]=B.re[k]*w;im[k]=-B.im[k]*w;e+=(B.re[k]*B.re[k]+B.im[k]*B.im[k])*w*w}
+ fft2(re,im);const y=new Float64Array(B.N);let pk=0,ip=0;for(let i=0;i<B.N;i++){y[i]=re[i]/M;if(Math.abs(y[i])>pk){pk=Math.abs(y[i]);ip=i}}return{fc,lo,hi,y,ppv:pk,ip,frac:e/B.et}}
+/*CORE-END*/
+const $=id=>document.getElementById(id);
+const nf=(v,d)=>!isFinite(v)?'—':v.toLocaleString('es-ES',{maximumFractionDigits:d??(Math.abs(v)>=100?1:Math.abs(v)>=10?2:3),minimumFractionDigits:0});
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const UNIT={mm:1,cm:10,m:1000,in:25.4};
+
+/* ---------- gráficos en canvas ---------- */
+const CM=['#440154','#3b528b','#21918c','#5ec962','#fde725'].map(h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)));
+function cmap(v){v=Math.max(0,Math.min(1,v))*4;const i=Math.min(3,Math.floor(v)),t=v-i,a=CM[i],b=CM[i+1];return[0,1,2].map(j=>a[j]+(b[j]-a[j])*t)}
+function nice(a,b,n){const r=(b-a)/n;let s=Math.pow(10,Math.floor(Math.log10(r)));const e=r/s;s*=e>=7.5?10:e>=3.5?5:e>=1.5?2:1;const o=[];for(let v=Math.ceil(a/s)*s;v<=b+s*1e-9;v+=s)o.push(Math.abs(v)<s*1e-9?0:v);return o}
+function logT(a,b){const o=[],dec=Math.log10(b/a),ms=dec>3?[1]:[1,2,5];for(let k=Math.floor(Math.log10(a));k<=Math.ceil(Math.log10(b));k++)for(const m of ms){const v=m*Math.pow(10,k);if(v>=a*0.999&&v<=b*1.001)o.push(v)}return o}
+const tl=v=>Math.abs(v)>=1000?nf(v/1000,1)+'k':nf(+v.toPrecision(4),3);
+class Chart{
+ constructor(id,build,zoom=true){this.f=$(id);this.c=document.createElement('canvas');this.f.prepend(this.c);this.rd=document.createElement('div');this.rd.className='rd';this.f.append(this.rd);this.sl=document.createElement('div');this.sl.className='sel';this.f.append(this.sl);this.build=build;this.z=null;this.zm=zoom;
+  this.ro=new ResizeObserver(()=>this.draw());this.ro.observe(this.f);
+  const pt=e=>{const b=this.c.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]};
+  this.c.addEventListener('pointermove',e=>{const m=this.m;if(!m)return;const[x,y]=pt(e);
+   if(x>=m.l&&x<=m.l+m.w&&y>=m.t&&y<=m.t+m.h){this.rd.style.display='block';this.rd.textContent=`${m.xn} ${tl(m.ix(x))} · ${m.yn} ${tl(m.iy(y))}`}else this.rd.style.display='none';
+   if(this.d0!=null){const a=Math.max(m.l,Math.min(this.d0,x)),b=Math.min(m.l+m.w,Math.max(this.d0,x));Object.assign(this.sl.style,{display:'block',left:a+'px',width:(b-a)+'px'})}});
+  this.c.addEventListener('pointerdown',e=>{if(!this.zm||e.pointerType!=='mouse'||e.button!==0||!this.m)return;this.d0=pt(e)[0];this.c.setPointerCapture(e.pointerId)});
+  this.c.addEventListener('pointerup',e=>{if(this.d0==null)return;const x=pt(e)[0],m=this.m;this.sl.style.display='none';if(Math.abs(x-this.d0)>6){const a=m.ix(Math.max(m.l,Math.min(this.d0,x))),b=m.ix(Math.min(m.l+m.w,Math.max(this.d0,x)));this.z=[a,b];this.draw()}this.d0=null});
+  this.c.addEventListener('pointerleave',()=>{this.rd.style.display='none'});
+  this.c.addEventListener('dblclick',()=>{this.z=null;this.draw()});
+  this.c.addEventListener('click',e=>{const m=this.m;if(!this.onPick||!m)return;const[x,y]=pt(e);if(x>=m.l&&x<=m.l+m.w&&y>=m.t&&y<=m.t+m.h)this.onPick(m.ix(x))})}
+ draw(){const o=this.build(),W=this.f.clientWidth,H=this.f.clientHeight,dp=window.devicePixelRatio||1,c=this.c,x=c.getContext('2d');
+  c.width=Math.round(W*dp);c.height=Math.round(H*dp);x.setTransform(dp,0,0,dp,0,0);x.clearRect(0,0,W,H);this.m=null;if(!o||W<50)return;
+  if(!this.pb){this.pb=document.createElement('i');this.pb.style.display='none';this.f.append(this.pb)}const cc={},C=v=>{if(!v||!v.startsWith('--'))return v;if(!cc[v]){this.pb.style.color=`var(${v})`;cc[v]=getComputedStyle(this.pb).color}return cc[v]},nar=W<520;
+  const l=nar?46:60,r=12,t=10,b=nar?34:40,w=W-l-r,h=H-t-b;let[x0,x1]=this.z||o.x;const[y0,y1]=o.y;
+  const fx=o.lx?Math.log10:v=>v,fy=o.ly?Math.log10:v=>v,X=v=>l+(fx(v)-fx(x0))/(fx(x1)-fx(x0))*w,Y=v=>t+h-(fy(v)-fy(y0))/(fy(y1)-fy(y0))*h;
+  this.m={l,t,w,h,xn:o.xn,yn:o.yn,ix:p=>{const u=fx(x0)+(p-l)/w*(fx(x1)-fx(x0));return o.lx?Math.pow(10,u):u},iy:p=>{const u=fy(y0)+(t+h-p)/h*(fy(y1)-fy(y0));return o.ly?Math.pow(10,u):u}};
+  x.font='12px Barlow,system-ui,sans-serif';x.lineWidth=1;
+  const xt=o.lx?logT(x0,x1):nice(x0,x1,nar?4:8),yt=o.ly?logT(y0,y1):nice(y0,y1,nar?4:6);
+  x.strokeStyle=C('--grid');x.fillStyle=C('--mute');x.beginPath();
+  for(const v of xt){const p=Math.round(X(v))+.5;x.moveTo(p,t);x.lineTo(p,t+h)}for(const v of yt){const p=Math.round(Y(v))+.5;x.moveTo(l,p);x.lineTo(l+w,p)}x.stroke();
+  x.textAlign='center';x.textBaseline='top';let last=-1e9;for(const v of xt){const p=X(v),s=tl(v),sw=x.measureText(s).width;if(p-sw/2>last+4){x.fillText(s,p,t+h+5);last=p+sw/2}}
+  x.textAlign='right';x.textBaseline='middle';for(const v of yt)x.fillText(tl(v),l-6,Y(v));
+  x.textAlign='right';x.textBaseline='bottom';x.fillText(o.xn,l+w,H-1);x.save();x.translate(12,t);x.rotate(-Math.PI/2);x.textAlign='right';x.textBaseline='middle';x.fillText(o.yn,0,0);x.restore();
+  x.save();x.beginPath();x.rect(l,t,w,h);x.clip();
+  for(const bd of o.bands||[]){x.fillStyle=C(bd.c);x.fillRect(X(bd.x0),t,X(bd.x1)-X(bd.x0),h)}
+  if(o.img){const g=o.img,oc=document.createElement('canvas');oc.width=g.nx;oc.height=g.ny;const oi=oc.getContext('2d'),im=oi.createImageData(g.nx,g.ny);
+   for(let i=0;i<g.nx;i++)for(let j=0;j<g.ny;j++){const[cr,cg,cb]=cmap(g.v[i*g.ny+j]),q=((g.ny-1-j)*g.nx+i)*4;im.data[q]=cr;im.data[q+1]=cg;im.data[q+2]=cb;im.data[q+3]=255}
+   oi.putImageData(im,0,0);x.imageSmoothingEnabled=true;x.drawImage(oc,X(g.x0),Y(g.y1),X(g.x1)-X(g.x0),Y(g.y0)-Y(g.y1))}
+  if(o.zero){x.strokeStyle=C('--line');x.beginPath();x.moveTo(l,Math.round(Y(0))+.5);x.lineTo(l+w,Math.round(Y(0))+.5);x.stroke()}
+  for(const s of o.series||[]){const col=C(s.c),xs=s.x,ys=s.y,n=Math.min(xs.length,ys.length);x.strokeStyle=col;x.fillStyle=col;x.lineWidth=s.w||1.5;x.setLineDash(s.d||[]);
+   if(s.t==='line'){x.beginPath();let cur=null,mn,mx,fy0,ly,st=false;const fl=()=>{if(cur===null)return;if(!st){x.moveTo(cur,fy0);st=true}else x.lineTo(cur,fy0);x.lineTo(cur,mn);x.lineTo(cur,mx);x.lineTo(cur,ly)};
+    for(let i=0;i<n;i++){const xv=xs[i],yv=ys[i];if(!isFinite(yv)||(o.ly&&yv<=0)||(o.lx&&xv<=0)){fl();cur=null;st=false;continue}const px=Math.round(X(xv)*2)/2,py=Y(yv);
+     if(px!==cur){fl();cur=px;mn=mx=fy0=ly=py}else{mn=Math.min(mn,py);mx=Math.max(mx,py);ly=py}}fl();x.stroke()}
+   else if(s.t==='stem'){const y0p=Y(Math.max(y0,0));let cnt=0;for(let i=0;i<n;i++)if(xs[i]>=x0&&xs[i]<=x1)cnt++;x.beginPath();for(let i=0;i<n;i++){if(xs[i]<x0||xs[i]>x1)continue;const p=X(xs[i]);x.moveTo(p,y0p);x.lineTo(p,Y(ys[i]))}x.stroke();
+    if(cnt<260)for(let i=0;i<n;i++){if(xs[i]<x0||xs[i]>x1)continue;x.beginPath();x.arc(X(xs[i]),Y(ys[i]),2.2,0,TAU);x.fill()}}
+   else if(s.t==='bar'){const yb=Y(Math.max(y0,0));for(let i=0;i<n;i++){if(!isFinite(ys[i]))continue;const a=X(xs[i]),b2=X(s.x1[i]),yy=Y(ys[i]);x.fillStyle=i===s.hl?C(s.hc):col;x.fillRect(a+1,yy,Math.max(1,b2-a-2),yb-yy)}}
+   else{const r=s.r||3;for(let i=0;i<n;i++){const xv=xs[i],yv=ys[i];if(!isFinite(xv)||!isFinite(yv)||xv<x0||xv>x1||(o.ly&&yv<=0)||(o.lx&&xv<=0))continue;const px=X(xv),py=Y(yv);x.beginPath();
+     if(s.s==='x'){x.moveTo(px-r,py-r);x.lineTo(px+r,py+r);x.moveTo(px+r,py-r);x.lineTo(px-r,py+r);x.stroke()}else if(s.s==='+'){x.moveTo(px-r,py);x.lineTo(px+r,py);x.moveTo(px,py-r);x.lineTo(px,py+r);x.stroke()}
+     else if(s.s==='d'){x.moveTo(px,py-r);x.lineTo(px+r,py);x.lineTo(px,py+r);x.lineTo(px-r,py);x.closePath();x.fill()}else{x.arc(px,py,r,0,TAU);x.globalAlpha=s.a||1;x.fill();x.globalAlpha=1;if(s.ring){x.lineWidth=2;x.strokeStyle=C('--bg');x.stroke();x.strokeStyle=col}}}}}
+  x.setLineDash([]);x.restore();
+  let row=0;for(const mk of o.marks||[]){if(!isFinite(mk.x)||mk.x<x0||mk.x>x1)continue;const p=Math.round(X(mk.x))+.5,col=C(mk.c);x.strokeStyle=col;x.lineWidth=1.5;x.setLineDash(mk.d||[]);x.beginPath();x.moveTo(p,t);x.lineTo(p,t+h);x.stroke();x.setLineDash([]);
+   if(mk.t){x.font='600 12px Barlow,system-ui,sans-serif';const tw=x.measureText(mk.t).width,right=p+6+tw<l+w,tx=right?p+5:p-5-tw,ty=t+6+row*18;x.fillStyle=C('--bg');x.fillRect(tx-2,ty-1,tw+4,16);x.fillStyle=col;x.textAlign='left';x.textBaseline='top';x.fillText(mk.t,tx,ty+1);row++}}
+  x.strokeStyle=C('--mute');x.lineWidth=1;x.beginPath();x.moveTo(l+.5,t);x.lineTo(l+.5,t+h+.5);x.lineTo(l+w,t+h+.5);x.stroke()}}
+
+/* ---------- estado y fuentes de señal ---------- */
+const PRE={seq:{dur:0.6,noise:1.5,c:[[9,22,10,30],[11,25,35,30],[12.5,19,60,28],[10,27,85,32],[13.4,21,110,30],[8.5,24,135,30],[3.2,7,60,7]]},mono:{dur:0.4,noise:0.5,c:[[15,25,20,18]]},low:{dur:1.2,noise:4,c:[[6,32,20,40],[7.5,28,45,40],[9,5.5,120,4.5]]}};
+let syn=PRE.seq.c.map(r=>r.slice()),csv=null,S=null;
+function rng(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function synth(sr){const dur=Math.max(0.05,+$('synD').value||0.5),N=Math.round(dur*sr),d=new Float64Array(N),R=rng(+$('synS').value||1);let am=0;
+ for(const[A,f,t0,b]of syn){am=Math.max(am,A);const s0=t0/1000;for(let i=0;i<N;i++){const t=i/sr-s0;if(t>=0)d[i]+=A*Math.sin(TAU*f*t)*Math.exp(-b*t)}}
+ const ns=(+$('synN').value||0)/100*am;if(ns>0)for(let i=0;i<N;i++){const u=1-R(),v=R();d[i]+=ns*Math.sqrt(-2*Math.log(u))*Math.cos(TAU*v)}return d}
+function synRows(){$('synB').innerHTML=syn.map((r,i)=>`<tr><td>${i+1}</td>${r.map((v,j)=>`<td><input type="number" step="any" data-i="${i}" data-j="${j}" value="${v}" aria-label="componente ${i+1} campo ${j+1}"></td>`).join('')}<td><button type="button" data-del="${i}" aria-label="Quitar componente ${i+1}" style="min-height:36px;padding:2px 10px">×</button></td></tr>`).join('')}
+function parseCsv(txt){const L=txt.split(/\r?\n/).filter(s=>s.trim());if(!L.length)return null;
+ const dl=[',',';','\t'].map(c=>[c,L[Math.min(L.length-1,5)].split(c).length]).sort((a,b)=>b[1]-a[1])[0][0];
+ const tok=s=>s.split(dl).map(v=>v.trim().replace(/^"|"$/g,''));const num=v=>{if(dl!==',')v=v.replace(',','.');return v===''?NaN:Number(v)};
+ let i0=L.findIndex(s=>{const t=tok(s);return t.length>0&&t.every(v=>isFinite(num(v)))});if(i0<0)return null;
+ const nc=tok(L[i0]).length,hd=i0>0&&tok(L[i0-1]).length===nc?tok(L[i0-1]):Array.from({length:nc},(_,k)=>'Columna '+(k+1));
+ const cols=hd.map(()=>[]);for(let i=i0;i<L.length;i++){const t=tok(L[i]);if(t.length!==nc)continue;const v=t.map(num);if(v.some(z=>!isFinite(z)))continue;v.forEach((z,k)=>cols[k].push(z))}
+ const ti=hd.findIndex(h=>/^(time|tiempo|t|t \(s\)|time \(s\))$/i.test(h.trim()));let sr=NaN;
+ if(ti>=0&&cols[ti].length>2){const df=[];for(let i=1;i<Math.min(cols[ti].length,500);i++)df.push(cols[ti][i]-cols[ti][i-1]);df.sort((a,b)=>a-b);const md=df[df.length>>1];if(md>0)sr=Math.round(1/md)}
+ return{hd,cols,ti,sr}}
+function fillCsv(){const p=parseCsv($('csvT').value);csv=p;const sel=$('csvC');
+ if(!p){sel.innerHTML='';$('csvI').textContent='No se encontraron filas numéricas.';return}
+ const opts=p.hd.map((h,k)=>k===p.ti?'':`<option value="${k}">${esc(h)}</option>`).join('');sel.innerHTML=opts;
+ const ch=p.hd.findIndex((h,k)=>k!==p.ti&&/channel|canal|vel|ppv|v/i.test(h));if(ch>=0)sel.value=String(ch);
+ if(isFinite(p.sr)){$('sr').value=p.sr}
+ $('csvI').textContent=`${p.cols[0].length} filas · ${p.hd.length} columnas`+(isFinite(p.sr)?` · muestreo deducido de «${p.hd[p.ti]}»: ${p.sr} Hz`:' · sin columna de tiempo: se usa el muestreo indicado')}
+
+/* ---------- análisis ---------- */
+function analyze(){const src=$('src').value,exact=document.querySelector('[name=md]:checked').value==='exact';let sr=+$('sr').value||2048,raw;
+ if(src==='ex1'||src==='ex2'){const e=example(src==='ex1'?1:2);sr=e.sr;$('sr').value=sr;raw=e.d}
+ else if(src==='syn')raw=synth(sr);
+ else{if(!csv||!$('csvC').value){S=null;render();return}raw=Float64Array.from(csv.cols[+$('csvC').value])}
+ if(raw.length<8){S=null;render();return}
+ const raw0=raw,u=UNIT[$('un').value];raw=raw.map(v=>v*u);
+ let p=raw;if(!exact){p=Float64Array.from(raw);if($('oMean').value==='1'){const m=p.reduce((a,b)=>a+b,0)/p.length;p=p.map(v=>v-m)}
+  const hp=+$('oHp').value,lp=+$('oLp').value;if(hp>0&&hp<sr/2)p=filtfilt(p,sr,hp,true);if(lp>0&&lp<sr/2)p=filtfilt(p,sr,lp,false)}
+ const N=p.length,dt=1/sr,tms=Float64Array.from({length:N},(_,i)=>i*dt*1000);
+ const ff=fourier(p,sr,{exact,win:$('oWin').value,pad:+$('oPad').value}),cr=crossings(p,sr);
+ let PPV=0,iP=0;for(let i=0;i<N;i++)if(Math.abs(p[i])>PPV){PPV=Math.abs(p[i]);iP=i}
+ const vm=p.reduce((a,b)=>a+b,0)/N,vz=p.map(v=>v-vm),d=new Float64Array(N);for(let i=1;i<N;i++)d[i]=d[i-1]+(vz[i]+vz[i-1])*dt/2;
+ {let st=0,sx=0,sxx=0,sxy=0;for(let i=0;i<N;i++){sx+=i;sxx+=i*i;sxy+=i*d[i];st+=d[i]}const b=(N*sxy-sx*st)/(N*sxx-sx*sx),a=(st-b*sx)/N;for(let i=0;i<N;i++)d[i]-=a+b*i}
+ const ac=new Float64Array(N);for(let i=0;i<N;i++){const a=p[Math.max(0,i-1)],b=p[Math.min(N-1,i+1)];ac[i]=(b-a)/((Math.min(N-1,i+1)-Math.max(0,i-1))*dt)}
+ const PPD=Math.max(...d.map(Math.abs)),PPA=Math.max(...ac.map(Math.abs));
+ const en=new Float64Array(N);for(let i=1;i<N;i++)en[i]=en[i-1]+(p[i]*p[i]+p[i-1]*p[i-1])*dt/2;const E=en[N-1]||1;for(let i=0;i<N;i++)en[i]/=E;
+ const t5=en.findIndex(v=>v>=0.05)*dt,t95=en.findIndex(v=>v>=0.95)*dt;
+ const nw=+$('nw').value,hop=Math.max(1,nw/8),nfft=nw*2,nx=Math.max(1,Math.floor((N-nw)/hop)+1),ny=nfft/2,sv=new Float32Array(nx*ny),hw=Float64Array.from({length:nw},(_,i)=>0.5-0.5*Math.cos(TAU*i/(nw-1)));let smax=1e-30;
+ for(let i=0;i<nx;i++){const re=new Float64Array(nfft),im=new Float64Array(nfft);for(let k=0;k<nw;k++)re[k]=(p[i*hop+k]||0)*hw[k];fft2(re,im);for(let j=0;j<ny;j++){const m=Math.hypot(re[j],im[j]);sv[i*ny+j]=m;if(m>smax)smax=m}}
+ for(let q=0;q<sv.length;q++)sv[q]=(20*Math.log10(sv[q]/smax+1e-12)+60)/60;
+ const xi=Math.max(0.005,(+$('xi').value||5)/100),fr=[];for(let i=0;i<64;i++)fr.push(Math.pow(10,i/63*Math.log10(200)));
+ const ag=new Float64Array(N+Math.round(sr));ag.set(ac);const psv=sdof(ag,dt,fr,xi);
+ const B=bandSetup(p);S={B,src,raw0,sr,N,T:N*dt,tms,raw,p,exact,ff,cr,PPV,tP:iP*dt,d,ac,PPD,PPA,en,t5,t95,sg:{nx,ny,v:sv,x0:nw/2*dt*1000,x1:((nx-1)*hop+nw/2)*dt*1000,y0:0,y1:sr/2},nw,hop,fr,psv,xi};
+ render()}
+
+function render(){const has=!!S;
+ if(!has){['kFd','kFp','kPpv','kVer'].forEach(k=>$(k).textContent='—');CH.forEach(c=>c.draw());return}
+ const{ff,cr,PPV}=S,fm=Math.min(+$('fmx').value||180,S.sr/2);S.fmax=fm;
+ $('kFd').textContent=nf(ff.fd,2)+' Hz';$('kFp').textContent=nf(cr.fp,2)+' Hz';$('kPpv').textContent=nf(PPV)+' mm/s';$('kPpvT').textContent=`mm/s · en t = ${nf(S.tP*1000,1)} ms`;
+ $('pkB').innerHTML=ff.peaks.map((k,i)=>`<tr${i===0?' style="color:var(--fft);font-weight:600"':''}><td>${i+1}</td><td>${nf(k.f,2)}</td><td>${nf(k.m,3)}</td><td>${nf(100*k.m/ff.peaks[0].m,1)}</td></tr>`).join('');
+ $('fftI').textContent=`N = ${S.N} muestras${S.exact?'':` → ${ff.M} con relleno`} · Δf = ${nf(ff.df,3)} Hz · centroide espectral ${nf(ff.cen,1)} Hz`+(S.exact&&ff.kb===0?' · El máximo está en 0 Hz (componente continua): pruebe el análisis mejorado.':'');
+ const hc=cr.freq.map((f,j)=>({j,t:cr.tc[j]*1000,T:(cr.tc[j+1]-cr.tc[j])*1000,f,v:cr.ppv[j]}));S.hc=hc;const pj=cr.pos>0?cr.pos-1:cr.pos===0?hc.length-1:-1;
+ $('hcB').innerHTML=hc.slice(0,400).map(h=>`<tr${h.j===pj?' style="color:var(--pen);font-weight:600"':''}><td>${h.j+1}</td><td>${nf(h.t,1)}</td><td>${nf(h.T,2)}</td><td>${nf(h.f,2)}</td><td>${nf(h.v,3)}</td></tr>`).join('');
+ $('hcI').textContent=`${cr.cr.length} cruces · ${hc.length} semiciclos`+(hc.length>400?' (se muestran 400)':'')+(cr.warn?' · '+cr.warn:'');
+ const fvd=PPV/(TAU*S.PPD),fav=S.PPA/(TAU*PPV);let ip=0;S.psv.forEach((v,i)=>{if(v>S.psv[ip])ip=i});
+ const R=[['FFT · frecuencia dominante',ff.fd,'--fft'],['Semiperiodo · frecuencia principal',cr.fp,'--pen'],['Centroide espectral (potencia)',ff.cen,'--mute'],['Frecuencia media (amplitud)',ff.mf,'--mute'],['PPV / (2π·PPD)',fvd,'--half'],['PPA / (2π·PPV)',fav,'--half'],[`Máximo de PSV (ξ = ${nf(S.xi*100,1)} %)`,S.fr[ip],'--ok']];
+ const lp=f=>Math.max(0,Math.min(100,Math.log10(f)/Math.log10(250)*100));
+ $('rule').innerHTML=R.map(([n,f,c])=>`<div class="rr"><span>${n}</span><div class="tk">${isFinite(f)&&f>0?`<span class="dt" style="left:${lp(f)}%;background:var(${c})"></span>`:''}</div><b>${nf(f,1)} Hz</b></div>`).join('')+`<div class="ax"><span></span><div>${[1,2,5,10,20,50,100,200].map(v=>`<span style="left:${lp(v)}%">${v}</span>`).join('')}</div><span>Hz (log)</span></div>`;
+ S.R=R;S.sum=[['Señal',$('src').selectedOptions[0].text],['Modo',S.exact?'Réplica exacta':'Mejorado'],['Muestreo (Hz)',S.sr],['Muestras',S.N],['PPV (mm/s)',nf(PPV)],['PPD (mm)',nf(S.PPD,4)],['PPA (g)',nf(S.PPA/9806.65,3)],...R.map(([n,f])=>[n+' (Hz)',nf(f,2)]),['Duración 5–95 % (ms)',nf((S.t95-S.t5)*1000,1)]];
+ bands();crit();$('tV').textContent=`PPV ${nf(PPV)} mm/s`;$('tD').textContent=`PPD ${nf(S.PPD,4)} mm`;$('tA').textContent=`PPA ${nf(S.PPA,0)} mm/s² = ${nf(S.PPA/9806.65,3)} g`;
+ $('spgI').textContent=`Resolución ${nf(S.sr/S.nw,1)} Hz en frecuencia, ${nf(S.hop/S.sr*1000,1)} ms en tiempo.`;
+ $('psvI').textContent=`Máximo ${nf(S.psv[ip])} mm/s a ${nf(S.fr[ip],1)} Hz · amplificación PSV/PPV = ${nf(S.psv[ip]/PPV,2)}`;
+ $('enI').textContent=`t₅ = ${nf(S.t5*1000,1)} ms · t₉₅ = ${nf(S.t95*1000,1)} ms · duración significativa ${nf((S.t95-S.t5)*1000,1)} ms`;
+ CH.forEach(c=>c.draw())}
+
+let bAuto=true;
+function bandList(n){const o=[],fmax=Math.min(250,S.sr/2/1.2);for(let j=-60;j<=30;j++){const fc=1000*Math.pow(2,j/n);if(fc>=1.6/Math.pow(2,1/(2*n))&&fc<=fmax)o.push(fc)}return o}
+function bands(){const n=+$('bW').value;if(bAuto)$('bFc').value=(+S.ff.fd.toFixed(2)>0?+S.ff.fd.toFixed(2):S.cr.fp.toFixed(2));
+ const fc=Math.max(0.5,+$('bFc').value||S.ff.fd);S.bl=bandList(n).map(f=>bandSig(S.B,S.sr,f,n));S.bs=bandSig(S.B,S.sr,fc,n);S.bn=n;
+ const b=S.bs;$('bPpv').textContent=nf(b.ppv)+' mm/s';
+ $('bInfo').textContent=`Banda ${nf(b.lo,1)}–${nf(b.hi,1)} Hz · pico en t = ${nf(b.ip/S.sr*1000,1)} ms · ${nf(100*b.ppv/S.PPV,1)} % de la PPV total · ${nf(100*b.frac,1)} % de la energía del registro. Compárese con la amplitud media espectral, 2|X|/N = ${nf(2*S.ff.mag[S.ff.kb]/S.N,3)} mm/s a la f dominante (ventana rectangular).`+(b.hi-b.lo<2/S.T?` Aviso: la banda (${nf(b.hi-b.lo,1)} Hz) es más estrecha que unas dos veces la resolución del registro (1/T = ${nf(1/S.T,2)} Hz); el pico de banda se subestima. Usa bandas de octava o un registro más largo.`:'')}
+function pickBand(f){if(!S||!S.bl)return;const n=S.bn;let best=S.bl[0];for(const b of S.bl)if(Math.abs(Math.log2(b.fc/f))<Math.abs(Math.log2(best.fc/f)))best=b;bAuto=false;$('bFc').value=+best.fc.toFixed(2);render()}
+function typOpts(){const n=$('nrm').value,v=$('typ').value;$('typ').innerHTML=(n==='une'?['I · edificios industriales, estructuras resistentes','II · viviendas, oficinas, estructuras de resistencia media','III · estructuras sensibles, monumentos']:['Línea 1 · edificios comerciales e industriales','Línea 2 · viviendas y similares','Línea 3 · estructuras especialmente sensibles']).map((t,i)=>`<option value="${i+1}">${t}</option>`).join('');if(v)$('typ').value=v}
+function crit(){const n=$('nrm').value,ty=+$('typ').value||2,thr=(+$('thr').value||0)/100,{cr,PPV}=S;
+ const L=lim(n,ty,cr.fp),rp=PPV/L;let w={r:NaN};for(const h of S.hc){if(h.v<thr*PPV)continue;const lv=lim(n,ty,h.f),r=h.v/lv;if(isFinite(r)&&!(r<=w.r))w={r,h,lv}}
+ const set=(b,m,t,r,txt)=>{$(b).textContent=isFinite(r)?nf(r*100,0)+' % del umbral':'fuera de rango';$(m).style.width=(isFinite(r)?Math.min(r,1.5)/1.5*100:0)+'%';$(m).style.background=r>1?'var(--pen)':r>0.8?'var(--half)':'var(--ok)';$(t).textContent=txt};
+ set('vP','mP','vPt',rp,isFinite(L)?`${nf(PPV)} mm/s a ${nf(cr.fp,1)} Hz · umbral ${nf(L,1)} mm/s · ${rp>1?'supera el umbral':'cumple'}`:'La norma no define umbral para esta frecuencia.');
+ set('vW','mW','vWt',w.r,w.h?`${nf(w.h.v)} mm/s a ${nf(w.h.f,1)} Hz (semiciclo ${w.h.j+1}) · umbral ${nf(w.lv,1)} mm/s`:'Sin semiciclos evaluables.');
+ $('kVer').textContent=isFinite(rp)?nf(rp*100,0)+' %':'—';$('kVer').style.color=rp>1?'var(--pen)':'';$('kVerT').textContent=isFinite(rp)?(rp>1?'supera el umbral':'cumple')+' · '+$('nrm').selectedOptions[0].text.split(' (')[0]+' tipo '+(n==='une'?['I','II','III'][ty-1]:ty):'sin umbral a esta frecuencia';
+ $('critL').innerHTML=`<span><i style="background:var(--ink)"></i>${n==='une'?'tipo':'línea'} elegido</span><span><i style="background:var(--mute)"></i>otros</span><span style="color:var(--half)">● semiciclos relevantes</span><span style="color:var(--pen)">● frecuencia principal</span><span style="color:var(--fft)">◆ f dominante FFT con PPV</span>`}
+
+/* ---------- gráficos ---------- */
+const CH=[
+ new Chart('fWave',()=>{if(!S)return null;const c=S.cr,m=S.PPV*1.18||1,b=[];const pj=c.pos>0?c.pos-1:-1;if(pj>=0)b.push({x0:c.tc[pj]*1e3,x1:c.tc[pj+1]*1e3,c:'--hl'});const tc=c.tc.map(v=>v*1e3);
+  const se=[];if(!S.exact)se.push({t:'line',x:S.tms,y:S.raw,c:'--mute',w:1,d:[2,2]});se.push({t:'line',x:S.tms,y:S.p,c:'--pen',w:1.4},{t:'pts',x:tc,y:tc.map(()=>0),c:'--mute',s:'+',r:4,w:1},{t:'pts',x:tc,y:Array.from(c.ppv),c:'--half',s:'x',r:3.5,w:1.4});
+  return{x:[0,S.T*1e3],y:[-m,m],xn:'t (ms)',yn:'v (mm/s)',zero:true,bands:b,series:se,marks:[{x:S.tP*1e3,c:'--ink',d:[3,3],t:`PPV ${nf(S.PPV)} mm/s · ${nf(c.fp,1)} Hz`}]}}),
+ new Chart('fSpec',()=>{if(!S)return null;const F=S.ff,fm=S.fmax;let ym=0,cnt=0;for(let k=0;k<F.f.length&&F.f[k]<=fm;k++){ym=Math.max(ym,F.mag[k]);cnt++}
+  return{x:[0,fm],y:[0,ym*1.12||1],xn:'f (Hz)',yn:'|X(f)|',series:[{t:cnt<=420?'stem':'line',x:F.f,y:F.mag,c:'--fft',w:cnt<=420?1.2:1.6}],marks:[{x:F.fd,c:'--fft',t:`dominante ${nf(F.fd,2)} Hz`},{x:S.cr.fp,c:'--pen',d:[4,3],t:`principal ${nf(S.cr.fp,2)} Hz`}]}}),
+ new Chart('fHalf',()=>{if(!S)return null;const h=S.hc,pj=S.cr.pos>0?S.cr.pos-1:-1;return{x:[0,S.fmax],y:[0,S.PPV*1.15||1],xn:'f (Hz)',yn:'ppv (mm/s)',
+  series:[{t:'pts',x:h.map(q=>q.f),y:h.map(q=>q.v),c:'--half',r:3.5,a:.75},...(pj>=0?[{t:'pts',x:[h[pj].f],y:[h[pj].v],c:'--pen',r:7,ring:true}]:[])],marks:[{x:S.ff.fd,c:'--fft',d:[4,3],t:'f dominante FFT'}]}}),
+ new Chart('fCrit',()=>{if(!S)return null;const n=$('nrm').value,ty=+$('typ').value||2,thr=(+$('thr').value||0)/100,fs=[];for(let i=0;i<=240;i++)fs.push(Math.pow(10,i/240*Math.log10(250)));
+  const yh=Math.max(200,S.PPV*2),yl=Math.min(0.1,Math.max(1e-3,S.PPV/5)),h=S.hc.filter(q=>q.v>=thr*S.PPV),se=[];
+  for(const k of[1,2,3])se.push({t:'line',x:fs,y:fs.map(f=>lim(n,k,f)),c:k===ty?'--ink':'--mute',w:k===ty?2.4:1,d:k===ty?[]:[5,4]});
+  se.push({t:'pts',x:h.map(q=>q.f),y:h.map(q=>q.v),c:'--half',r:3.5,a:.8},{t:'pts',x:[S.ff.fd],y:[S.PPV],c:'--fft',s:'d',r:7},{t:'pts',x:[S.cr.fp],y:[S.PPV],c:'--pen',r:7,ring:true});
+  return{x:[1,250],y:[yl,yh],lx:true,ly:true,xn:'f (Hz)',yn:'PPV (mm/s)',series:se}},false),
+ new Chart('fBb',()=>{if(!S||!S.bl)return null;const L=S.bl,ym=Math.max(...L.map(b=>b.ppv),S.bs.ppv);let hl=-1;L.forEach((b,i)=>{if(S.bs.fc>=b.lo&&S.bs.fc<b.hi)hl=i});
+  return{x:[Math.min(1.5,L[0].lo),Math.max(300,L[L.length-1].hi)],y:[0,ym*1.15||1],lx:true,xn:'f (Hz)',yn:'PPV en banda (mm/s)',series:[{t:'bar',x:L.map(b=>b.lo),x1:L.map(b=>b.hi),y:L.map(b=>b.ppv),c:'--fft',hc:'--pen',hl}],marks:[{x:S.ff.fd,c:'--ink',d:[4,3],t:'f dominante'}]}},false),
+ new Chart('fBt',()=>{if(!S||!S.bs)return null;const m=S.PPV*1.15||1,b=S.bs;return{x:[0,S.T*1e3],y:[-m,m],xn:'t (ms)',yn:'v (mm/s)',zero:true,series:[{t:'line',x:S.tms,y:S.p,c:'--mute',w:1},{t:'line',x:S.tms,y:b.y,c:'--fft',w:1.8},{t:'line',x:[0,S.T*1e3],y:[b.ppv,b.ppv],c:'--fft',d:[4,4],w:1},{t:'line',x:[0,S.T*1e3],y:[-b.ppv,-b.ppv],c:'--fft',d:[4,4],w:1}],marks:[{x:b.ip/S.sr*1e3,c:'--fft',t:`pico banda ${nf(b.ppv)} mm/s`}]}}),
+ new Chart('fSpg',()=>{if(!S)return null;return{x:[0,S.T*1e3],y:[0,S.fmax],xn:'t (ms)',yn:'f (Hz)',img:S.sg,marks:[{x:S.tP*1e3,c:'#ffffff',d:[3,3],t:'PPV'}]}}),
+ new Chart('fV',()=>S&&ts(S.p,'v (mm/s)','--pen')),new Chart('fD',()=>S&&ts(S.d,'d (mm)','--fft')),new Chart('fA',()=>S&&ts(S.ac,'a (mm/s²)','--half')),
+ new Chart('fPsv',()=>{if(!S)return null;const mx=Math.max(...S.psv),mn=Math.min(...S.psv.filter(v=>v>0));return{x:[1,200],y:[Math.max(mn/1.5,mx/1e4),mx*1.6],lx:true,ly:true,xn:'f (Hz)',yn:'PSV (mm/s)',
+  series:[{t:'line',x:S.fr,y:S.psv,c:'--ok',w:2.2},{t:'line',x:[1,200],y:[S.PPV,S.PPV],c:'--mute',d:[4,4],w:1}],marks:[{x:S.cr.fp,c:'--pen',d:[4,3],t:'f principal'},{x:S.ff.fd,c:'--fft',d:[4,3],t:'f dominante'}]}},false),
+ new Chart('fEn',()=>{if(!S)return null;return{x:[0,S.T*1e3],y:[0,1.02],xn:'t (ms)',yn:'energía normalizada',bands:[{x0:S.t5*1e3,x1:S.t95*1e3,c:'--hl'}],series:[{t:'line',x:S.tms,y:S.en,c:'--ink',w:2}],marks:[{x:S.t5*1e3,c:'--mute',d:[3,3],t:'5 %'},{x:S.t95*1e3,c:'--mute',d:[3,3],t:'95 %'}]}})];
+function ts(y,n,c){let m=0;for(const v of y)m=Math.max(m,Math.abs(v));m=m*1.15||1;return{x:[0,S.T*1e3],y:[-m,m],xn:'t (ms)',yn:n,zero:true,series:[{t:'line',x:S.tms,y,c,w:1.3}]}}
+
+/* ---------- eventos ---------- */
+let tmr;const go=()=>{clearTimeout(tmr);tmr=setTimeout(analyze,120)};
+function ui(){const s=$('src').value,ex=document.querySelector('[name=md]:checked').value==='exact';$('pSyn').hidden=s!=='syn';$('pCsv').hidden=s!=='csv';$('pImp').hidden=ex;$('sr').disabled=s==='ex1'||s==='ex2';$('dlCsv').hidden=s==='csv';$('lgRaw').hidden=ex;
+ $('mdT').textContent=ex?'Señal sin preprocesar, FFT de N muestras sin ventana, incluye 0 Hz.':'Media eliminada, filtrado de fase cero, ventana, relleno de ceros e interpolación del pico.'}
+['src','sr','un','synD','synN','synS','oMean','oHp','oLp','oWin','oPad','nw','xi','csvC'].forEach(id=>$(id).addEventListener('change',()=>{ui();go()}));
+['synD','synN','synS','oHp','oLp','xi'].forEach(id=>$(id).addEventListener('input',go));
+document.querySelectorAll('[name=md]').forEach(r=>r.addEventListener('change',()=>{ui();go()}));
+['fmx','thr','typ'].forEach(id=>$(id).addEventListener('input',()=>S&&render()));$('nrm').addEventListener('change',()=>{typOpts();S&&render()});$('typ').addEventListener('change',()=>S&&render());
+$('synP').addEventListener('change',()=>{const p=PRE[$('synP').value];syn=p.c.map(r=>r.slice());$('synD').value=p.dur;$('synN').value=p.noise;synRows();go()});
+$('synB').addEventListener('input',e=>{const t=e.target;if(t.dataset.i==null)return;syn[+t.dataset.i][+t.dataset.j]=+t.value||0;go()});
+$('synB').addEventListener('click',e=>{const d=e.target.dataset.del;if(d==null)return;syn.splice(+d,1);synRows();go()});
+$('synAdd').addEventListener('click',()=>{syn.push([5,20,syn.length?syn[syn.length-1][2]+25:0,30]);synRows();go()});
+$('csvF').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$('csvT').value=r.result;fillCsv();go()};r.readAsText(f)});
+$('csvT').addEventListener('input',()=>{clearTimeout(tmr);tmr=setTimeout(()=>{fillCsv();analyze()},400)});
+const copy=(txt,msg)=>{navigator.clipboard.writeText(txt).then(()=>{$('cpM').textContent=msg},()=>{$('cpM').textContent='El navegador no permitió copiar.'})};
+$('cpH').addEventListener('click',()=>{if(!S)return;copy('n;t_ms;semiperiodo_ms;f_Hz;ppv_mm_s\n'+S.hc.map(h=>[h.j+1,nf(h.t,3),nf(h.T,3),nf(h.f,3),nf(h.v,4)].join(';')).join('\n'),'Tabla de semiciclos copiada.')});
+$('cpS').addEventListener('click',()=>{if(!S)return;copy(S.sum.map(r=>r.join(';')).join('\n'),'Resumen copiado.')});
+/* ---------- descargas: datos simulados e informe PDF ---------- */
+async function saveFile(name,data){const st=$('dlM');
+ try{const d=window.claude&&window.claude.use?await window.claude.use('downloads'):null;
+  if(d){await d.save({filename:name,data});st.textContent=name+' guardado.';return}
+  if(window.claude){st.textContent='La descarga no está disponible en esta vista.';return}
+  const u=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));const a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);st.textContent=name+' generado.'}
+ catch(e){const c=e&&e.code;st.textContent=c==='declined'?'Descarga cancelada.':c==='rate_limited'?'Hay una descarga pendiente; inténtalo de nuevo en unos segundos.':'No se pudo guardar el fichero'+(c?' ('+c+')':'')+'.'}}
+$('dlCsv').addEventListener('click',()=>{if(!S||S.src==='csv')return;const n={syn:'senal_sintetica',ex1:'ejemplo1_script',ex2:'ejemplo2_script'}[S.src];
+ let t='Time,Channel: 1\n';for(let i=0;i<S.N;i++)t+=(i/S.sr).toFixed(7)+','+(+S.raw0[i].toPrecision(9))+'\n';saveFile(`${n}_${S.sr}Hz.csv`,t)});
+let jsp=null;const loadPdf=()=>jsp||(jsp=new Promise((res,rej)=>{if(window.jspdf)return res(window.jspdf);const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';s.onload=()=>res(window.jspdf);s.onerror=()=>{jsp=null;rej(new Error('lib'))};document.head.append(s)}));
+const pt=s=>String(s).replace(/π/g,'pi').replace(/ξ/g,'xi').replace(/≥/g,'>=').replace(/≤/g,'<=').replace(/Δ/g,'D').replace(/[−‑]/g,'-').replace(/→/g,'->').replace(/[₀-₉]/g,c=>String(c.charCodeAt(0)-0x2080)).replace(/[⁰-⁹]/g,'').replace(/ | /g,' ').replace(/[^\x00-\xFF–—‘’“”•…€]/g,'');
+function snaps(){const root=document.documentElement,prev=root.getAttribute('data-theme'),IM={};root.setAttribute('data-theme','light');CH.forEach(c=>c.draw());
+ for(const c of CH){const cv=c.c;if(!cv.width)continue;const o=document.createElement('canvas');o.width=cv.width;o.height=cv.height;const g=o.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,o.width,o.height);g.drawImage(cv,0,0);IM[c.f.id]={u:o.toDataURL('image/jpeg',0.92),r:cv.height/cv.width}}
+ prev==null?root.removeAttribute('data-theme'):root.setAttribute('data-theme',prev);CH.forEach(c=>c.draw());return IM}
+$('dlPdf').addEventListener('click',async()=>{if(!S)return;const st=$('dlM');st.textContent='Generando informe…';let lib;
+ try{lib=await loadPdf()}catch(e){st.textContent='No se pudo cargar el generador de PDF (sin conexión con cdnjs).';return}
+ const IM=snaps(),doc=new lib.jsPDF({unit:'mm',format:'a4'}),M=15,CW=180;let y=M;
+ const need=h=>{if(y+h>297-M-6){doc.addPage();y=M}};
+ const H=(t,z=13)=>{need(z*0.5+12);y+=2;doc.setFont('helvetica','bold');doc.setFontSize(z);doc.setTextColor(22,25,28);doc.text(pt(t),M,y+5);y+=z*0.45+4};
+ const P=(t,z=9.5,c=[75,82,90])=>{doc.setFont('helvetica','normal');doc.setFontSize(z);doc.setTextColor(...c);const L=doc.splitTextToSize(pt(t),CW);const h=L.length*z*0.42;need(h+2);doc.text(L,M,y+3.5);y+=h+2.5};
+ const IMG=(id,w=CW,x=M)=>{const im=IM[id];if(!im)return;const h=w*im.r;need(h+3);doc.addImage(im.u,'JPEG',x+(CW-w)/2*(x===M?1:0),y,w,h);y+=h+3};
+ const K=(id,w=CW)=>need((IM[id]?w*IM[id].r:0)+12);const TB=(hd,rows,ws,hl)=>{const rh=5.4,tot=ws.reduce((a,b)=>a+b,0);const row=(r,b,i)=>{need(rh+1);doc.setFont('helvetica',b?'bold':'normal');doc.setFontSize(8.8);doc.setTextColor(...(b?[90,100,109]:i===hl?[196,18,47]:[22,25,28]));let x=M;r.forEach((v,k)=>{const s=pt(v);if(k===0)doc.text(doc.splitTextToSize(s,ws[k]-2)[0],x+1,y+3.8);else doc.text(s,x+ws[k]-1,y+3.8,{align:'right'});x+=ws[k]});doc.setDrawColor(212,218,222);doc.line(M,y+rh,M+tot,y+rh);y+=rh};row(hd,true,-1);rows.forEach((r,i)=>row(r,false,i))};
+ const src=$('src').selectedOptions[0].text,fe=new Date().toLocaleString('es-ES',{dateStyle:'long',timeStyle:'short'});
+ doc.setFillColor(196,18,47);doc.rect(M,y,CW,1.2,'F');y+=6;doc.setFont('helvetica','bold');doc.setFontSize(19);doc.setTextColor(22,25,28);doc.text(pt('Informe de frecuencia de vibración'),M,y+6);y+=11;
+ P(`${fe} · Generado con la app docente «Frecuencia de vibración en voladuras», basada en blasting_frecuency.py (github.com/FGBASTANTE/Blasting_Vibration_Frequency).`);
+ P('Documento con fines docentes. Los resultados no sustituyen un estudio de vibraciones conforme a norma ni el criterio de un técnico competente.',9,[196,18,47]);
+ H('1. Señal y parámetros');const pr=[['Fuente',src],['Muestreo',S.sr+' Hz'],['Muestras',String(S.N)],['Duración',nf(S.T*1000,1)+' ms'],['Unidades de entrada',$('un').selectedOptions[0].text],['Modo de análisis',S.exact?'Réplica exacta del script':'Análisis mejorado']];
+ if(!S.exact)pr.push(['Preprocesado',`media ${$('oMean').value==='1'?'eliminada':'conservada'} · paso alto ${+$('oHp').value>0?$('oHp').value+' Hz':'no'} · paso bajo ${+$('oLp').value>0?$('oLp').value+' Hz':'no'} · ventana ${$('oWin').selectedOptions[0].text} · relleno ×${$('oPad').value}`]);
+ TB(['Parámetro','Valor'],pr.map(r=>[r[0],r[1]]),[50,130]);
+ if(S.src==='syn'){y+=2;P(`Señal sintética: v(t) = suma de A·sin(2pi·f·(t-t0))·exp(-b·(t-t0)), t >= t0. Ruido ${$('synN').value} % de A máx., semilla ${$('synS').value}.`);TB(['Componente','A (mm/s)','f (Hz)','t0 (ms)','b (1/s)'],syn.map((r,i)=>[String(i+1),...r.map(v=>nf(v,2))]),[30,37.5,37.5,37.5,37.5])}
+ H('2. Resultados principales');const pj=S.cr.pos>0?S.cr.pos-1:-1;
+ TB(['Magnitud','Valor'],[['Frecuencia dominante (FFT)',nf(S.ff.fd,2)+' Hz'],['Frecuencia principal (semiperiodo)',nf(S.cr.fp,2)+' Hz'],['PPV',nf(S.PPV)+' mm/s en t = '+nf(S.tP*1000,1)+' ms'],['PPD (desplazamiento pico)',nf(S.PPD,4)+' mm'],['PPA (aceleración pico)',nf(S.PPA/9806.65,3)+' g'],['Duración significativa 5–95 %',nf((S.t95-S.t5)*1000,1)+' ms'],['Criterio · frecuencia principal',$('vP').textContent],['Criterio · peor semiciclo',$('vW').textContent]],[80,100]);
+ y+=2;K('fWave');P('Registro de velocidad con cruces por cero (+), PPV de cada semiciclo (x) y semiciclo de la PPV sombreado.',8.5);IMG('fWave');
+ H('3. Método 1 · FFT');P('Frecuencia dominante: la de mayor magnitud del espectro |X(f)|. Resolución df = fs/N; el relleno de ceros interpola el espectro y la interpolación parabólica estima el pico entre muestras espectrales.',9);IMG('fSpec');
+ TB(['Pico','f (Hz)','|X|','% del máximo'],S.ff.peaks.map((k,i)=>[String(i+1),nf(k.f,2),nf(k.m,3),nf(100*k.m/S.ff.peaks[0].m,1)]),[30,50,50,50],0);P($('fftI').textContent,8.5);
+ H('4. Método 2 · Semiperiodo');P('Cruces por cero interpolados linealmente; cada semiciclo da f = fs/(2·Dn) y su pico |v|. La frecuencia principal corresponde al semiciclo que contiene la PPV.',9);IMG('fHalf',130);
+ const top=S.hc.slice().sort((a,b)=>b.v-a.v).slice(0,14).sort((a,b)=>a.j-b.j);P('Semiciclos de mayor ppv (en rojo, el de la PPV):',8.5);
+ TB(['n','t (ms)','T/2 (ms)','f (Hz)','ppv (mm/s)'],top.map(h=>[String(h.j+1),nf(h.t,1),nf(h.T,2),nf(h.f,2),nf(h.v,3)]),[24,39,39,39,39],top.findIndex(h=>h.j===pj));P($('hcI').textContent,8.5);
+ H('5. Estimaciones de frecuencia');TB(['Estimación','f (Hz)'],S.R.map(([n,f])=>[n,nf(f,2)]),[130,50]);
+ H('6. PPV por bandas de frecuencia');P(`Pico de la señal filtrada en bandas de ${S.bn===3?'1/3 de octava':'1 octava'} (filtro ideal de fase cero, bandas complementarias). La amplitud espectral de la FFT no es una velocidad pico: para asociar un pico a una frecuencia hay que filtrar en banda.`,9);IMG('fBb',150);
+ P('Banda seleccionada: PPV '+$('bPpv').textContent+'. '+$('bInfo').textContent,9,[22,25,28]);K('fBt');IMG('fBt');
+ {const sel=S.bl.filter(b=>b.ppv>=0.02*S.PPV);TB(['Banda (Hz)','f central (Hz)','PPV banda (mm/s)','% PPV total','% energía'],sel.map(b=>[nf(b.lo,1)+'–'+nf(b.hi,1),nf(b.fc,1),nf(b.ppv,3),nf(100*b.ppv/S.PPV,1),nf(100*b.frac,1)]),[40,35,35,35,35])}
+ H('7. Criterio de prevención de daños');P(`Norma: ${$('nrm').selectedOptions[0].text}. Estructura: ${$('typ').selectedOptions[0].text}. Semiciclos relevantes: ppv >= ${$('thr').value} % de la PPV. Umbrales de referencia; contrastar con la edición vigente.`,9);K('fCrit',140);IMG('fCrit',140);
+ P('Frecuencia principal: '+$('vP').textContent+' · '+$('vPt').textContent,9,[22,25,28]);P('Peor semiciclo: '+$('vW').textContent+' · '+$('vWt').textContent,9,[22,25,28]);
+ H('8. Análisis complementarios');K('fSpg');P('Espectrograma (STFT, ventana Hann, escala de 60 dB). '+$('spgI').textContent,9);IMG('fSpg');
+ P('Velocidad, desplazamiento y aceleración. '+[$('tV'),$('tD'),$('tA')].map(e=>e.textContent).join(' · '),9);{const w=58,h=Math.max(...['fV','fD','fA'].map(k=>IM[k]?w*IM[k].r:0));need(h+3);['fV','fD','fA'].forEach((k,i)=>{if(IM[k])doc.addImage(IM[k].u,'JPEG',M+i*(w+3),y,w,w*IM[k].r)});y+=h+3}
+ K('fPsv',130);P(`Espectro de respuesta en pseudovelocidad (Newmark, xi = ${nf(S.xi*100,1)} %). `+$('psvI').textContent,9);IMG('fPsv',130);
+ K('fEn',130);P('Energía acumulada normalizada. '+$('enI').textContent,9);IMG('fEn',130);
+ H('9. Notas de cálculo');document.querySelectorAll('.foot li').forEach(li=>P('• '+li.textContent.replace(/\s+/g,' ').trim(),8.8));
+ const np=doc.getNumberOfPages();for(let i=1;i<=np;i++){doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(120,128,136);doc.text(pt('Informe docente · Frecuencia de vibración en voladuras'),M,290);doc.text(`${i} / ${np}`,195,290,{align:'right'})}
+ const d=new Date(),fn=`informe_vibracion_${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}.pdf`;
+ await saveFile(fn,doc.output('blob'))});
+CH.find(c=>c.f.id==='fBb').onPick=pickBand;
+$('bFc').addEventListener('input',()=>{bAuto=false;clearTimeout(tmr);tmr=setTimeout(()=>S&&render(),250)});$('bW').addEventListener('change',()=>S&&render());
+$('bFd').addEventListener('click',()=>{bAuto=true;S&&render()});$('bFp').addEventListener('click',()=>{if(!S)return;bAuto=false;$('bFc').value=+S.cr.fp.toFixed(2);render()});
+typOpts();$('typ').value='2';synRows();ui();analyze();
+}
+</script>
+</body>
+</html>

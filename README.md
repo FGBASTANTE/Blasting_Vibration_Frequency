@@ -1,5 +1,220 @@
-# Blasting_Vibration_Frequency
-Código para analizar la frecuencia dominante/principal de vibración del terreno 
-a partir de los datos exportados de un sismógrafo en formato fichero de texto. Debe introducirse además la frecuencia de muestreo (sampling_rate).
+# Frecuencia de vibración en voladuras · app docente
 
-Se emplean la FFT y la técnica del semiperiodo (se incluyen un par de ejemplos para ilustrar las similitudes/diferencias entre los resultados).
+Aplicación web interactiva para **aprender y enseñar** el análisis de frecuencia de registros de vibración del terreno producidos por voladuras. Reproduce los cálculos del script [`blasting_frecuency.py`](https://github.com/FGBASTANTE/Blasting_Vibration_Frequency) y los amplía con preprocesado de la señal, criterios de prevención de daños y análisis complementarios, todo con representación gráfica.
+
+**Uso:** descargar `index.html` de este repositorio y abrirlo en un navegador actual. No requiere instalación ni servidor. Solo el informe PDF necesita conexión a internet, para cargar la librería jsPDF desde cdnjs.
+
+**Contenido del repositorio:**
+
+| Fichero | Descripción |
+|---|---|
+| `index.html` | App interactiva (un único fichero HTML con todo el código). |
+| `blasting_frecuency.py` | Script original en Python (FFT y técnica del semiperiodo). |
+| `README.md` | Este documento. |
+| `LICENSE` | Licencia MIT. |
+
+## Carácter docente
+
+La app está pensada como **material de apoyo en asignaturas de voladuras, vibraciones y tratamiento de señales**. Su objetivo es que se pueda ver cómo influye cada decisión de cálculo (método, filtro, ventana, resolución) en la frecuencia y en la evaluación del riesgo de daños.
+
+- Los resultados **no sustituyen** un estudio de vibraciones conforme a norma, el software certificado del sismógrafo ni el criterio de un técnico competente.
+- Los umbrales de las normas se incluyen como **referencia**. Hay que contrastarlos con la edición vigente de cada norma.
+- Las señales sintéticas son de demostración y no representan ningún registro real.
+
+## Funcionamiento
+
+```
+señal ──► (preprocesado) ──► Método 1: FFT ─────────► frecuencia dominante
+                        └──► Método 2: semiperiodo ─► frecuencia principal + PPV
+                        └──► análisis complementarios y criterio de daños
+```
+
+### 1. Fuente de la señal
+
+| Fuente | Descripción |
+|---|---|
+| Sintética | Suma de componentes `A·sin(2πf(t−t₀))·e^(−b(t−t₀))` para t ≥ t₀, con ruido gaussiano opcional (semilla fija para que sea reproducible). Incluye presets: voladura secuenciada, barreno único y onda superficial de baja frecuencia. Las componentes se pueden editar, añadir y quitar. |
+| Ejemplo 1 del script | Onda amortiguada de 10 Hz, 0,4 s, fs = 2048 Hz. |
+| Ejemplo 2 del script | 10 Hz durante 0,2 s seguida de 30 Hz durante 0,2 s. Muestra la diferencia entre la frecuencia dominante y la principal. |
+| Fichero del sismógrafo | CSV o TXT con separador coma, punto y coma o tabulador, y cabecera opcional. Admite el formato del script (`Time`, `Channel: 1…6`). Si hay columna de tiempo, el muestreo se calcula a partir de ella. Se puede cargar el fichero o pegar los datos. |
+
+Las unidades de entrada (mm/s, cm/s, m/s, in/s) se convierten internamente a mm/s.
+
+### 2. Modo de análisis
+
+- **Réplica exacta del script.** Analiza la señal tal como llega, sin preprocesar. Hace la FFT de las N muestras sin ventana y busca el máximo con f ≥ 0, incluido 0 Hz. Reproduce `crossings_freq` paso a paso: recorte de ceros, marcador inicial, cruces por cambio de signo y `freq[pos−1]`. Se ha comprobado que da los mismos valores que el script con numpy en los dos ejemplos.
+- **Análisis mejorado.** Aplica el preprocesado y las técnicas descritas más abajo, y excluye 0 Hz de la búsqueda del pico.
+
+### 3. Resultados y gráficas
+
+- **Registro de velocidad.** Muestra los cruces por cero (+), la PPV de cada semiciclo (×, dibujada en su cruce inicial, como en el script) y el semiciclo que contiene la PPV, sombreado. Se amplía arrastrando con el ratón y se restablece con doble clic.
+- **Método 1, FFT.** Espectro |X(f)|, tabla de picos, resolución Δf y centroide espectral.
+- **Método 2, semiperiodo.** Diagrama frecuencia–ppv de los semiciclos y tabla copiable.
+- **Comparación de estimaciones.** Escala logarítmica con todas las estimaciones de frecuencia.
+- **PPV por bandas.** Velocidad pico de la señal filtrada en cada banda de 1/3 de octava o de octava, y registro filtrado de la banda elegida.
+- **Criterio de daños.** Par (f, PPV) frente a las curvas de la UNE 22381 o la DIN 4150-3.
+- **Análisis complementarios.** Espectrograma, velocidad, desplazamiento y aceleración, espectro de respuesta y energía acumulada.
+
+### 4. Descargas
+
+- **Datos simulados (CSV).** Solo aparece con señales sintéticas o con los ejemplos. El fichero usa el formato que lee el script (`Time,Channel: 1`, punto decimal, separador coma), así que se puede analizar también con `blasting_frecuency.py`:
+  ```python
+  import pandas as pd
+  df_x = pd.read_csv('senal_sintetica_2048Hz.csv', sep=",")
+  data = df_x['Channel: 1']
+  ```
+- **Informe PDF.** Lo genera el navegador e incluye: los parámetros de la señal y del preprocesado, los resultados principales, todas las gráficas en su estado actual (también la ampliación que se esté viendo), las tablas de picos y de semiciclos, las estimaciones de frecuencia, la PPV por bandas, la evaluación del criterio de daños y las notas de cálculo.
+
+## Métodos de cálculo
+
+### Frecuencia dominante (FFT)
+
+Es la frecuencia de mayor magnitud en el espectro de Fourier de todo el registro, es decir, la que concentra más energía. La resolución espectral es
+
+  Δf = f_s / N = 1 / T  (T: duración del registro).
+
+Ejemplo: con 0,4 s de registro, Δf ≈ 2,5 Hz. En el ejemplo 1 el pico cae en 9,99 Hz porque 10 Hz no coincide exactamente con ninguna muestra del espectro.
+
+### Frecuencia principal (semiperiodo)
+
+1. Se localizan los cambios de signo de la señal.
+2. El instante exacto de cada cruce se obtiene por **interpolación lineal** entre las dos muestras que lo rodean:
+   c = i − v_i / (v_{i+1} − v_i)
+3. Cada semiciclo, entre dos cruces consecutivos, da f = f_s / (2·(c_{j+1} − c_j)) y su pico |v|.
+4. La frecuencia principal es la del semiciclo que contiene la PPV.
+
+La FFT pondera todo el registro; el semiperiodo describe solo el instante de la PPV. Cuando el registro mezcla llegadas de distinta frecuencia, las dos estimaciones divergen, y ver esa diferencia es uno de los objetivos didácticos de la app.
+
+## Herramientas de tratamiento de señal
+
+### Eliminación de la media
+
+Resta el valor medio del registro. Elimina el desplazamiento de cero del sensor, que en la FFT aparece como un pico en 0 Hz y en la réplica exacta puede quedar como «frecuencia dominante».
+
+### Filtros paso alto y paso bajo (Butterworth)
+
+Son filtros Butterworth de 2º orden (biquad, Q = 1/√2) aplicados **en ida y vuelta** (*filtfilt*):
+
+- **Fase cero.** No desplazan la señal en el tiempo. Así no se alteran ni la posición de la PPV ni los cruces por cero, algo imprescindible para el método del semiperiodo.
+- La doble pasada duplica el orden efectivo: atenuación de unos 24 dB/octava y −6 dB en la frecuencia de corte.
+- **Paso alto** (por defecto 2 Hz): elimina derivas y componentes casi continuas. Es necesario para integrar la velocidad y obtener el desplazamiento.
+- **Paso bajo** (por defecto 200 Hz): reduce el ruido de alta frecuencia, que crea cruces por cero espurios con frecuencias aparentes muy altas. No corrige el *aliasing*: eso depende del filtro antialias del sismógrafo.
+- En los extremos del registro aparecen transitorios de borde. Si la PPV está muy cerca del inicio o del final, conviene comparar con la señal sin filtrar, que se dibuja en gris.
+
+La banda útil habitual de los sismógrafos de voladuras está entre unos 2 Hz y 250 Hz. Filtrar dentro de esa banda no debería cambiar mucho la PPV. Si la cambia, es señal de que había ruido o deriva importantes.
+
+### Ventana: rectangular (por defecto) o de Hann
+
+La ventana rectangular deja la señal como está. La de Hann la multiplica antes de la FFT por
+
+  w[n] = 0,5 − 0,5·cos(2πn/(N−1)).
+
+- **Reduce la fuga espectral.** La FFT trata el registro como si fuera periódico, y un corte brusco reparte energía por frecuencias vecinas. El primer lóbulo lateral baja de −13 dB (rectangular) a −31 dB (Hann).
+- A cambio, el lóbulo principal se ensancha: dos picos muy próximos se separan peor.
+- **Atenúa los extremos del registro, y en voladuras eso puede cambiar el resultado.** Las llegadas directas de los barrenos suelen estar al principio del registro y la ventana les resta peso; las ondas lentas que duran hasta el final ganan importancia relativa. En la señal sintética de voladura secuenciada, la frecuencia dominante pasa de unos 20 Hz (rectangular) a 7,1 Hz (Hann).
+- Un registro de voladura empieza y termina en reposo, así que no tiene el corte brusco que la ventana pretende suavizar. Por eso la app usa la **ventana rectangular por defecto**. La de Hann es útil en registros que se cortan con vibración todavía presente.
+
+### Relleno de ceros
+
+La señal se prolonga con ceros hasta 2ⁿ × (1, 2, 4 u 8) muestras. Así se obtiene un espectro con más puntos (un Δf de cálculo más fino), que equivale a interpolar el espectro original.
+
+**No aumenta la resolución real**: dos frecuencias separadas menos de ≈ 1/T siguen sin poder distinguirse. Lo que mejora es la localización del pico.
+
+### Interpolación parabólica del pico
+
+Con las magnitudes α, β, γ de la muestra espectral máxima k y sus dos vecinas, se ajusta una parábola:
+
+  δ = ½·(α − γ) / (α − 2β + γ),  f_pico = (k + δ)·Δf
+
+Estima la frecuencia entre dos muestras del espectro. Combinada con el relleno de ceros, el error queda muy por debajo de Δf.
+
+### Interpolación lineal en los cruces por cero
+
+La precisión del método del semiperiodo depende de cuántas muestras tenga cada semiciclo. A 2048 Hz, un semiciclo de 100 Hz tiene unas 10 muestras, y sin interpolar el error de frecuencia podría llegar al 10 %. La interpolación lineal lo reduce mucho mientras la señal sea casi lineal cerca del cruce.
+
+## PPV por bandas de frecuencia
+
+**El espectro de la FFT no da una velocidad pico.** |X(f)| mide cuánta sinusoide de frecuencia f hay en el conjunto del registro. Con 2|X|/N se obtiene una amplitud *media*, que en un transitorio es muy inferior al pico local. Además, la FFT no conserva el instante de cada suceso, que queda repartido en la fase. Por eso la frecuencia dominante no lleva asociada una PPV.
+
+Para asociar una velocidad pico a una frecuencia, la app:
+
+1. Filtra la señal en una banda (1/3 de octava u octava) centrada en la frecuencia elegida. Usa un filtro ideal en el dominio de la frecuencia: ganancia unidad dentro de la banda, transiciones suaves en coseno y fase cero.
+2. Vuelve al dominio del tiempo y toma el pico de la señal filtrada: la **PPV de banda**.
+3. Calcula también la fracción de la energía del registro contenida en la banda.
+
+Las bandas son complementarias: la suma de todas reconstruye la señal. Sin embargo, **el pico de la suma no es la suma de los picos**, porque los máximos de cada banda ocurren en instantes distintos. Ninguna PPV de banda coincide con la PPV del registro.
+
+**Límite de resolución.** Una banda solo se separa bien si su ancho supera la resolución del registro, 1/T (unos 1,7 Hz para 0,6 s). Las bandas de 1/3 de octava por debajo de unos 8–10 Hz son demasiado estrechas para registros cortos: el pico de banda se subestima y la app lo avisa. En ese caso conviene usar bandas de octava.
+
+## Interpretación del espectrograma
+
+El espectrograma (transformada de Fourier de tiempo corto, STFT) divide el registro en ventanas de Hann de `nw` muestras, con un avance de nw/8 (solape del 87,5 %), y calcula el espectro de cada una. Se representa en dB respecto al máximo, con un rango de 60 dB.
+
+- **Eje horizontal:** tiempo (centro de cada ventana). **Eje vertical:** frecuencia. **Color:** energía, de azul oscuro (baja) a amarillo (alta).
+- **Compromiso tiempo–frecuencia:** Δf ≈ f_s/nw y Δt ≈ nw/f_s. No se pueden afinar ambos a la vez.
+
+| nw (a 2048 Hz) | Δf | Duración de la ventana |
+|---|---|---|
+| 64 | 32 Hz | 31 ms |
+| 128 | 16 Hz | 62 ms |
+| 256 | 8 Hz | 125 ms |
+| 512 | 4 Hz | 250 ms |
+
+**Cómo leer los patrones habituales:**
+
+- **Manchas sucesivas en una banda de frecuencia:** llegadas de barrenos o cargas por retardo. Con una ventana más corta que el intervalo entre retardos se distinguen una a una.
+- **Banda baja que aparece más tarde y dura más:** ondas superficiales (tipo Rayleigh), de menor frecuencia y más peligrosas para las estructuras. Es la causa típica de que la frecuencia dominante FFT sea más baja que la principal.
+- **Frecuencia que disminuye con el tiempo:** dispersión de las ondas al propagarse, o amortiguamiento del terreno o de la estructura.
+- **Línea horizontal constante en todo el registro:** ruido eléctrico (50 Hz y armónicos) o resonancia del anclaje del geófono o de la propia estructura.
+- **Franja vertical de banda ancha:** evento impulsivo (golpe, disparo del sensor o acoplamiento de la onda aérea).
+- Los primeros y los últimos nw/2 instantes no quedan cubiertos por ninguna ventana completa.
+
+## Análisis complementarios
+
+- **Desplazamiento:** integración trapezoidal de la velocidad, con media eliminada y corrección lineal de la deriva. **Aceleración:** diferencias centrales. Se muestran PPD (mm) y PPA (mm/s² y g).
+- **Frecuencias equivalentes:** PPV/(2π·PPD) y PPA/(2π·PPV). Son exactas para una sinusoide pura y orientativas en registros reales.
+- **Espectro de respuesta en pseudovelocidad:** respuesta máxima de un oscilador de un grado de libertad con amortiguamiento ξ (5 % por defecto), excitado en la base con la aceleración del registro, PSV = ω·u_máx. Se calcula con el método de Newmark de aceleración media y 1 s de vibración libre añadido al final. Indica qué frecuencias propias de estructura se amplifican; el cociente PSV/PPV es la amplificación.
+- **Energía acumulada y duración significativa:** integral normalizada de v². La duración significativa es el intervalo entre el 5 % y el 95 % de la energía.
+- **Centroide espectral** (ponderado por la potencia) y **frecuencia media** (ponderada por la amplitud).
+
+## Criterios de prevención de daños (referencia)
+
+**UNE 22381:1993** (velocidad pico en mm/s; desplazamiento en mm en el tramo intermedio):
+
+| Tipo de estructura | 2–15 Hz | 15–75 Hz | > 75 Hz |
+|---|---|---|---|
+| I · Industriales, resistentes | 20 mm/s | 0,212 mm | 100 mm/s |
+| II · Viviendas, oficinas | 9 mm/s | 0,095 mm | 45 mm/s |
+| III · Sensibles, monumentos | 4 mm/s | 0,042 mm | 20 mm/s |
+
+**DIN 4150-3** (cimentación, vibración de corta duración, mm/s; interpolación lineal entre tramos):
+
+| Línea | < 10 Hz | 10–50 Hz | 50–100 Hz |
+|---|---|---|---|
+| 1 · Comerciales e industriales | 20 | 20 → 40 | 40 → 50 |
+| 2 · Viviendas | 5 | 5 → 15 | 15 → 20 |
+| 3 · Especialmente sensibles | 3 | 3 → 8 | 8 → 10 |
+
+Se evalúa la frecuencia principal y, de forma más exigente, cada semiciclo cuya ppv supere un porcentaje de la PPV que se puede ajustar.
+
+## Actividades propuestas
+
+1. **Dominante frente a principal.** Con el ejemplo 2, explicar por qué la FFT y el semiperiodo coinciden o difieren. Después, con el preset de voladura secuenciada, aumentar la amplitud de la componente de 7 Hz y observar cuándo cambia la frecuencia dominante.
+2. **Resolución.** Con el ejemplo 1 en modo réplica, justificar el valor de 9,99 Hz a partir de Δf. Pasar al modo mejorado y comparar el resultado sin relleno de ceros y con relleno ×8.
+3. **Componente continua.** Sumar una constante a una señal (con el CSV descargado) y analizarla en modo réplica. Explicar el pico en 0 Hz y cómo lo resuelve la eliminación de la media.
+4. **Ruido y cruces espurios.** Subir el ruido sintético al 10 % y ver cómo aparecen semiciclos de alta frecuencia. Probar después el filtro paso bajo y el umbral de semiciclos relevantes.
+5. **Espectrograma.** Con la voladura secuenciada, buscar la ventana STFT que separa las llegadas de cada barreno (intervalo de 25 ms) y relacionarla con el compromiso Δt·Δf.
+6. **PPV y frecuencia dominante.** Explicar por qué la amplitud 2|X|/N a la frecuencia dominante no coincide con la PPV de banda ni con la PPV del registro. Comparar el pico de banda a 7 Hz con bandas de 1/3 de octava y de octava, y relacionar el resultado con 1/T.
+7. **Ventana.** Comparar la frecuencia dominante con ventana rectangular y de Hann en la voladura secuenciada, y explicar la diferencia con el espectrograma.
+8. **Riesgo estructural.** Comparar la evaluación UNE y DIN de un mismo registro y relacionarla con el máximo del espectro de respuesta.
+
+## Limitaciones
+
+- Se analiza una sola componente cada vez. No se calcula la velocidad resultante (vectorial) de tres componentes.
+- Los filtros son de 2º orden por pasada. Para trabajos profesionales se recomiendan los filtros y la instrumentación especificados en la norma aplicable.
+- La integración para obtener el desplazamiento es sensible a la deriva y al filtro paso alto elegido.
+- Los cálculos se ejecutan en el navegador; los ficheros cargados no se envían a ningún servidor.
+
+## Licencia
+
+MIT, como el repositorio original.
