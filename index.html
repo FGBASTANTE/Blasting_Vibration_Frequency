@@ -157,12 +157,12 @@ table{border-collapse:collapse;width:100%;font-size:15px}th,td{padding:6px 8px;b
 </section>
 
 <style>
-.rule{margin-top:18px}.rr{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 6em;gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.rule{margin-top:18px}.rr{display:grid;grid-template-columns:minmax(0,240px) minmax(0,1fr) 96px;gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
 .rr .tk{position:relative;height:22px;background:linear-gradient(90deg,var(--grid),var(--grid)) center/100% 1px no-repeat}
 .rr .dt{position:absolute;top:50%;width:14px;height:14px;border-radius:50%;transform:translate(-50%,-50%);background:var(--mute)}
 .rr b{text-align:right;white-space:nowrap}
-.ax{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 6em;gap:12px;font-size:13px;color:var(--mute)}.ax div{position:relative;height:18px}.ax div span{position:absolute;transform:translateX(-50%)}
-@media(max-width:600px){.rr,.ax{grid-template-columns:minmax(0,1fr) 5em}.rr .tk{grid-column:1/-1;grid-row:2}.ax>:first-child,.ax>:last-child{display:none}.ax{grid-template-columns:minmax(0,1fr)}}
+.ax{display:grid;grid-template-columns:minmax(0,240px) minmax(0,1fr) 96px;gap:12px;font-size:13px;color:var(--mute)}.ax div{position:relative;height:18px}.ax div span{position:absolute;transform:translateX(-50%)}
+@media(max-width:600px){.rr,.ax{grid-template-columns:minmax(0,1fr) 80px}.rr .tk{grid-column:1/-1;grid-row:2}.ax>:first-child,.ax>:last-child{display:none}.ax{grid-template-columns:minmax(0,1fr)}}
 </style>
 <section class="band" id="cmpS">
  <div class="wrap">
@@ -197,6 +197,7 @@ table{border-collapse:collapse;width:100%;font-size:15px}th,td{padding:6px 8px;b
 </section>
 
 <style>
+#critS .opts>label{flex-basis:200px}
 .meter{height:14px;border-radius:7px;background:var(--grid);overflow:hidden;margin:8px 0 4px}.meter i{display:block;height:100%;background:var(--ok)}
 .verd b{font:700 30px/1.1 "Barlow Semi Condensed",sans-serif}
 </style>
@@ -393,7 +394,7 @@ class Chart{
      else if(s.s==='d'){x.moveTo(px,py-r);x.lineTo(px+r,py);x.lineTo(px,py+r);x.lineTo(px-r,py);x.closePath();x.fill()}else{x.arc(px,py,r,0,TAU);x.globalAlpha=s.a||1;x.fill();x.globalAlpha=1;if(s.ring){x.lineWidth=2;x.strokeStyle=C('--bg');x.stroke();x.strokeStyle=col}}}}}
   x.setLineDash([]);x.restore();
   let row=0;for(const mk of o.marks||[]){if(!isFinite(mk.x)||mk.x<x0||mk.x>x1)continue;const p=Math.round(X(mk.x))+.5,col=C(mk.c);x.strokeStyle=col;x.lineWidth=1.5;x.setLineDash(mk.d||[]);x.beginPath();x.moveTo(p,t);x.lineTo(p,t+h);x.stroke();x.setLineDash([]);
-   if(mk.t){x.font='600 12px Barlow,system-ui,sans-serif';const tw=x.measureText(mk.t).width,right=p+6+tw<l+w,tx=right?p+5:p-5-tw,ty=t+6+row*18;x.fillStyle=C('--bg');x.fillRect(tx-2,ty-1,tw+4,16);x.fillStyle=col;x.textAlign='left';x.textBaseline='top';x.fillText(mk.t,tx,ty+1);row++}}
+   if(mk.t){x.font='600 12px Barlow,system-ui,sans-serif';const tw=x.measureText(mk.t).width,right=p+6+tw<l+w,tx=right?p+5:p-5-tw,ty=t+6+row*18;x.fillStyle=mk.bg||C('--bg');x.fillRect(tx-2,ty-1,tw+4,16);x.fillStyle=col;x.textAlign='left';x.textBaseline='top';x.fillText(mk.t,tx,ty+1);row++}}
   x.strokeStyle=C('--mute');x.lineWidth=1;x.beginPath();x.moveTo(l+.5,t);x.lineTo(l+.5,t+h+.5);x.lineTo(l+w,t+h+.5);x.stroke()}}
 
 /* ---------- estado y fuentes de señal ---------- */
@@ -499,7 +500,7 @@ const CH=[
  new Chart('fBb',()=>{if(!S||!S.bl)return null;const L=S.bl,ym=Math.max(...L.map(b=>b.ppv),S.bs.ppv);let hl=-1;L.forEach((b,i)=>{if(S.bs.fc>=b.lo&&S.bs.fc<b.hi)hl=i});
   return{x:[Math.min(1.5,L[0].lo),Math.max(300,L[L.length-1].hi)],y:[0,ym*1.15||1],lx:true,xn:'f (Hz)',yn:'PPV en banda (mm/s)',series:[{t:'bar',x:L.map(b=>b.lo),x1:L.map(b=>b.hi),y:L.map(b=>b.ppv),c:'--fft',hc:'--pen',hl}],marks:[{x:S.ff.fd,c:'--ink',d:[4,3],t:'f dominante'}]}},false),
  new Chart('fBt',()=>{if(!S||!S.bs)return null;const m=S.PPV*1.15||1,b=S.bs;return{x:[0,S.T*1e3],y:[-m,m],xn:'t (ms)',yn:'v (mm/s)',zero:true,series:[{t:'line',x:S.tms,y:S.p,c:'--mute',w:1},{t:'line',x:S.tms,y:b.y,c:'--fft',w:1.8},{t:'line',x:[0,S.T*1e3],y:[b.ppv,b.ppv],c:'--fft',d:[4,4],w:1},{t:'line',x:[0,S.T*1e3],y:[-b.ppv,-b.ppv],c:'--fft',d:[4,4],w:1}],marks:[{x:b.ip/S.sr*1e3,c:'--fft',t:`pico banda ${nf(b.ppv)} mm/s`}]}}),
- new Chart('fSpg',()=>{if(!S)return null;return{x:[0,S.T*1e3],y:[0,S.fmax],xn:'t (ms)',yn:'f (Hz)',img:S.sg,marks:[{x:S.tP*1e3,c:'#ffffff',d:[3,3],t:'PPV'}]}}),
+ new Chart('fSpg',()=>{if(!S)return null;return{x:[0,S.T*1e3],y:[0,S.fmax],xn:'t (ms)',yn:'f (Hz)',img:S.sg,marks:[{x:S.tP*1e3,c:'#ffffff',bg:'rgba(0,0,0,.6)',d:[3,3],t:'PPV'}]}}),
  new Chart('fV',()=>S&&ts(S.p,'v (mm/s)','--pen')),new Chart('fD',()=>S&&ts(S.d,'d (mm)','--fft')),new Chart('fA',()=>S&&ts(S.ac,'a (mm/s²)','--half')),
  new Chart('fPsv',()=>{if(!S)return null;const mx=Math.max(...S.psv),mn=Math.min(...S.psv.filter(v=>v>0));return{x:[1,200],y:[Math.max(mn/1.5,mx/1e4),mx*1.6],lx:true,ly:true,xn:'f (Hz)',yn:'PSV (mm/s)',
   series:[{t:'line',x:S.fr,y:S.psv,c:'--ok',w:2.2},{t:'line',x:[1,200],y:[S.PPV,S.PPV],c:'--mute',d:[4,4],w:1}],marks:[{x:S.cr.fp,c:'--pen',d:[4,3],t:'f principal'},{x:S.ff.fd,c:'--fft',d:[4,3],t:'f dominante'}]}},false),
