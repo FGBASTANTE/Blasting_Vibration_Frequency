@@ -24,6 +24,7 @@ Aplicación web interactiva para **aprender y enseñar** el análisis de frecuen
 | `tests/` | Batería de pruebas automáticas (pytest + Playwright). |
 | `docs/img/` | Logo y figuras de este documento. |
 | `README.md` | Este documento. |
+| `CITATION.cff` | Datos para citar el repositorio (GitHub los muestra en «Cite this repository»). |
 | `LICENSE` | Licencia MIT. |
 
 ## Carácter docente
