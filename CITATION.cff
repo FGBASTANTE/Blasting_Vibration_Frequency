@@ -17,8 +17,16 @@ authors:
     affiliation: "CINTECX, Universidade de Vigo, GESSMin, Escola de Enxeñaría de Minas e Enerxía, 36310 Vigo, Spain"
 repository-code: "https://github.com/FGBASTANTE/Blasting_Vibration_Frequency"
 license: MIT
-version: 1.0.0
+version: 1.0.1
 date-released: "2026-12-09"
+doi: 10.5281/zenodo.25018209
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.25018209
+    description: "DOI de la versión 1.0.1."
+  - type: doi
+    value: 10.5281/zenodo.25018208
+    description: "DOI común a todas las versiones; resuelve siempre a la última."
 keywords:
   - voladuras
   - vibraciones

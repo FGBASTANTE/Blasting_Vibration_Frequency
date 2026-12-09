@@ -9,6 +9,8 @@
 <p align="center">Fernando García Bastante · <a href="https://orcid.org/0000-0003-1974-1549">ORCID 0000-0003-1974-1549</a><br>
 CINTECX, Universidade de Vigo · GESSMin · Escola de Enxeñaría de Minas e Enerxía</p>
 
+<p align="center"><a href="https://doi.org/10.5281/zenodo.25018208"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.25018208.svg" alt="DOI 10.5281/zenodo.25018208"></a></p>
+
 Aplicación web interactiva para la **docencia** y la **investigación** en el análisis de frecuencia de registros de vibración del terreno producidos por voladuras. Reproduce los cálculos del script [`blasting_frecuency.py`](https://github.com/FGBASTANTE/Blasting_Vibration_Frequency) y los amplía con preprocesado de la señal, criterios de prevención de daños y análisis complementarios, todo con representación gráfica.
 
 <p align="center">
@@ -342,15 +344,19 @@ La PPV de cada registro obtenida aquí, junto con su distancia y su carga, forma
 
 Si utiliza este software en un trabajo docente o de investigación, cítelo con los datos de [`CITATION.cff`](CITATION.cff). GitHub los ofrece en formato APA y BibTeX con el botón «Cite this repository» de la columna derecha.
 
-> García Bastante, F. (2026). *Frecuencia de vibración en voladuras: herramienta docente y de investigación (Blasting_Vibration_Frequency)* (versión 1.0.0) [Software]. https://github.com/FGBASTANTE/Blasting_Vibration_Frequency
+> García Bastante, F. (2026). *Frecuencia de vibración en voladuras: herramienta docente y de investigación (Blasting_Vibration_Frequency)* (versión 1.0.1) [Software]. Zenodo. https://doi.org/10.5281/zenodo.25018209
+
+Para citar el software sin fijar una versión, use el DOI común a todas las versiones, que resuelve siempre a la última: [10.5281/zenodo.25018208](https://doi.org/10.5281/zenodo.25018208).
 
 ```bibtex
 @software{garcia_bastante_2026,
-  author  = {García Bastante, Fernando},
-  title   = {Frecuencia de vibración en voladuras: herramienta docente y de investigación (Blasting\_Vibration\_Frequency)},
-  version = {1.0.0},
-  year    = {2026},
-  url     = {https://github.com/FGBASTANTE/Blasting_Vibration_Frequency}
+  author    = {García Bastante, Fernando},
+  title     = {Frecuencia de vibración en voladuras: herramienta docente y de investigación (Blasting\_Vibration\_Frequency)},
+  version   = {1.0.1},
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25018209},
+  url       = {https://doi.org/10.5281/zenodo.25018209}
 }
 ```
 
