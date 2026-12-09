@@ -4,9 +4,12 @@
 
 <h1 align="center">Frecuencia de vibración en voladuras</h1>
 
-<p align="center"><b>App docente</b> · FFT · técnica del semiperiodo · PPV · criterios UNE 22381 y DIN 4150-3</p>
+<p align="center"><b>Herramienta docente y de investigación</b> · FFT · técnica del semiperiodo · PPV · criterios UNE 22381 y DIN 4150-3</p>
 
-Aplicación web interactiva para **aprender y enseñar** el análisis de frecuencia de registros de vibración del terreno producidos por voladuras. Reproduce los cálculos del script [`blasting_frecuency.py`](https://github.com/FGBASTANTE/Blasting_Vibration_Frequency) y los amplía con preprocesado de la señal, criterios de prevención de daños y análisis complementarios, todo con representación gráfica.
+<p align="center">Fernando García Bastante · <a href="https://orcid.org/0000-0003-1974-1549">ORCID 0000-0003-1974-1549</a><br>
+CINTECX, Universidade de Vigo · GESSMin · Escola de Enxeñaría de Minas e Enerxía</p>
+
+Aplicación web interactiva para la **docencia** y la **investigación** en el análisis de frecuencia de registros de vibración del terreno producidos por voladuras. Reproduce los cálculos del script [`blasting_frecuency.py`](https://github.com/FGBASTANTE/Blasting_Vibration_Frequency) y los amplía con preprocesado de la señal, criterios de prevención de daños y análisis complementarios, todo con representación gráfica.
 
 <p align="center">
   <img src="docs/img/vista-general.png" width="900" alt="Vista general de la app: resultados principales y registro de velocidad"><br>
@@ -27,9 +30,21 @@ Aplicación web interactiva para **aprender y enseñar** el análisis de frecuen
 | `CITATION.cff` | Datos para citar el repositorio (GitHub los muestra en «Cite this repository»). |
 | `LICENSE` | Licencia MIT. |
 
-## Carácter docente
+## Carácter docente e investigador
 
-La app está pensada como **material de apoyo en asignaturas de voladuras, vibraciones y tratamiento de señales**. Su objetivo es que se pueda ver cómo influye cada decisión de cálculo (método, filtro, ventana, resolución) en la frecuencia y en la evaluación del riesgo de daños.
+**Docencia.** La app es material de apoyo en asignaturas de voladuras, vibraciones y tratamiento de señales. Permite ver cómo influye cada decisión de cálculo (método, filtro, ventana, resolución) en la frecuencia y en la evaluación del riesgo de daños. La sección «Actividades propuestas» recoge ejercicios para el aula.
+
+**Investigación.** La app permite:
+
+- comparar sobre un mismo registro los estimadores de frecuencia (FFT, semiperiodo, centroide espectral, frecuencias equivalentes y máximo del espectro de respuesta) y analizar por qué divergen;
+- estudiar la sensibilidad de la frecuencia, la PPV y la evaluación del daño a las decisiones de procesado: filtros, ventana, relleno de ceros, resolución y ancho de banda;
+- reanalizar registros de sismógrafo con un procesado documentado: el informe PDF recoge los parámetros y los resultados, y los cálculos están verificados con 310 pruebas automáticas frente a numpy, scipy y el script original;
+- obtener la PPV de cada registro para ajustar la ley de propagación de vibraciones con la app del repositorio relacionado (véase «Repositorio relacionado»);
+- citar la versión exacta empleada (véase «Cómo citar»).
+
+Hoy procesa un registro y una componente cada vez (véase «Limitaciones»).
+
+**En ambos usos:**
 
 - Los resultados **no sustituyen** un estudio de vibraciones conforme a norma, el software certificado del sismógrafo ni el criterio de un técnico competente.
 - Los umbrales de las normas se incluyen como **referencia**. Hay que contrastarlos con la edición vigente de cada norma.
@@ -287,6 +302,7 @@ Se evalúa la frecuencia principal y, de forma más exigente, cada semiciclo cuy
 - Se analiza una sola componente cada vez. No se calcula la velocidad resultante (vectorial) de tres componentes.
 - Los filtros son de 2º orden por pasada. Para trabajos profesionales se recomiendan los filtros y la instrumentación especificados en la norma aplicable.
 - La integración para obtener el desplazamiento es sensible a la deriva y al filtro paso alto elegido.
+- Los resultados no se exportan todavía en un formato reprocesable (CSV o JSON); el informe PDF recoge los parámetros y los resultados.
 - Los cálculos se ejecutan en el navegador; los ficheros cargados no se envían a ningún servidor.
 
 ## Pruebas automáticas
@@ -309,6 +325,34 @@ pytest -q tests
 ```
 
 Requisitos adicionales: `node` (comprobación de sintaxis) y `pdfinfo`/`pdftotext` (paquete `poppler-utils`). El test del informe PDF carga jsPDF de cdnjs; sin conexión, se puede usar una copia local con `npm i jspdf@2.5.1`. La ejecución completa tarda unos 4 minutos.
+
+## Repositorio relacionado
+
+[**Vibration_Attenuation_Law_Bootstrap**](https://github.com/FGBASTANTE/Vibration_Attenuation_Law_Bootstrap) es una app del mismo autor que ajusta la ley de propagación de vibraciones, PPV = K·(D/W^β)^−α, a partir de registros de campo. Calcula los límites superiores de predicción y de tolerancia, por teoría normal y por bootstrap, y con ellos la carga máxima por ventana de tiempo a cada distancia o la distancia mínima para una carga dada.
+
+Las dos apps cubren pasos sucesivos del estudio de vibraciones:
+
+| Esta app | Ley de propagación |
+|---|---|
+| Analiza cada registro: PPV, frecuencia principal y dominante, y criterio de daño. | Relaciona la PPV de muchos registros con la distancia D y la carga por ventana de tiempo W. |
+
+La PPV de cada registro obtenida aquí, junto con su distancia y su carga, forma una fila `D, W, PPV` de la tabla que lee la app de la ley de propagación (formato descrito en su README). Con la ley ajustada se predice la PPV en un punto; con esta app se analizan la frecuencia asociada y el criterio de daño.
+
+## Cómo citar
+
+Si utiliza este software en un trabajo docente o de investigación, cítelo con los datos de [`CITATION.cff`](CITATION.cff). GitHub los ofrece en formato APA y BibTeX con el botón «Cite this repository» de la columna derecha.
+
+> García Bastante, F. (2026). *Frecuencia de vibración en voladuras: herramienta docente y de investigación (Blasting_Vibration_Frequency)* (versión 1.0.0) [Software]. https://github.com/FGBASTANTE/Blasting_Vibration_Frequency
+
+```bibtex
+@software{garcia_bastante_2026,
+  author  = {García Bastante, Fernando},
+  title   = {Frecuencia de vibración en voladuras: herramienta docente y de investigación (Blasting\_Vibration\_Frequency)},
+  version = {1.0.0},
+  year    = {2026},
+  url     = {https://github.com/FGBASTANTE/Blasting_Vibration_Frequency}
+}
+```
 
 ## Licencia
 

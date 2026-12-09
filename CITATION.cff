@@ -1,9 +1,9 @@
 cff-version: 1.2.0
 message: "Si utiliza este software, cítelo con los metadatos de este fichero."
 type: software
-title: "Frecuencia de vibración en voladuras: app docente y script de análisis (Blasting_Vibration_Frequency)"
+title: "Frecuencia de vibración en voladuras: herramienta docente y de investigación (Blasting_Vibration_Frequency)"
 abstract: >-
-  Aplicación web docente y script en Python para analizar la frecuencia de
+  Aplicación web y script en Python, para la docencia y la investigación, que analizan la frecuencia de
   registros de vibración del terreno producidos por voladuras: frecuencia
   dominante por FFT, frecuencia principal por la técnica del semiperiodo,
   velocidad pico de partícula (PPV), PPV por bandas de frecuencia,
@@ -13,6 +13,8 @@ abstract: >-
 authors:
   - given-names: Fernando
     family-names: García Bastante
+    orcid: "https://orcid.org/0000-0003-1974-1549"
+    affiliation: "CINTECX, Universidade de Vigo, GESSMin, Escola de Enxeñaría de Minas e Enerxía, 36310 Vigo, Spain"
 repository-code: "https://github.com/FGBASTANTE/Blasting_Vibration_Frequency"
 license: MIT
 version: 1.0.0
