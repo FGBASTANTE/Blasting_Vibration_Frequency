@@ -23,8 +23,10 @@ def test_estructura_basica():
 
 
 def test_solo_recursos_externos_permitidos():
-    urls = re.findall(r'(?:src|href)\s*=\s*["\'](https?://[^"\']+)', HTML) + re.findall(r"s\.src='(https?://[^']+)'", HTML)
-    permitidos = ('https://fonts.googleapis.com', 'https://cdnjs.cloudflare.com/', 'https://github.com/FGBASTANTE/')
+    # recursos que carga la página (scripts, hojas de estilo, fuentes); los enlaces <a href> pueden ir a cualquier sitio
+    sin_enlaces = re.sub(r'<a\s[^>]*>', '', HTML)
+    urls = re.findall(r'(?:src|href)\s*=\s*["\'](https?://[^"\']+)', sin_enlaces) + re.findall(r"s\.src='(https?://[^']+)'", HTML)
+    permitidos = ('https://fonts.googleapis.com', 'https://cdnjs.cloudflare.com/')
     malos = [u for u in urls if not u.startswith(permitidos)]
     assert malos == [], malos
     assert 'jspdf/2.5.1/jspdf.umd.min.js' in HTML
