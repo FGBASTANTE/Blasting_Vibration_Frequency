@@ -30,6 +30,8 @@ Aplicación web interactiva para la **docencia** y la **investigación** en el a
 | `docs/img/` | Logo y figuras de este documento. |
 | `README.md` | Este documento. |
 | `CITATION.cff` | Datos para citar el repositorio (GitHub los muestra en «Cite this repository»). |
+| `CLAUDE.md` | Convenciones del proyecto para Claude y otros colaboradores. |
+| `.github/workflows/` | Ejecución automática de las pruebas en cada pull request (GitHub Actions). |
 | `LICENSE` | Licencia MIT. |
 
 ## Carácter docente e investigador
@@ -326,7 +328,7 @@ python -m playwright install chromium
 pytest -q tests
 ```
 
-Requisitos adicionales: `node` (comprobación de sintaxis) y `pdfinfo`/`pdftotext` (paquete `poppler-utils`). El test del informe PDF carga jsPDF de cdnjs; sin conexión, se puede usar una copia local con `npm i jspdf@2.5.1`. La ejecución completa tarda unos 4 minutos.
+Requisitos adicionales: `node` (comprobación de sintaxis) y `pdfinfo`/`pdftotext` (paquete `poppler-utils`). El test del informe PDF carga jsPDF de cdnjs; sin conexión, se puede usar una copia local con `npm i jspdf@2.5.1`. Para usar un Chrome o Chromium propio en lugar del de Playwright, indique su ruta en la variable `CHROME`. La ejecución completa tarda unos 4 minutos. GitHub Actions repite todas las pruebas en cada pull request y en cada cambio de `main` (`.github/workflows/pruebas.yml`).
 
 ## Repositorio relacionado
 
