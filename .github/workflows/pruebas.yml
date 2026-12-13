@@ -1,0 +1,30 @@
+name: Pruebas de la app
+
+# Ejecuta las 310 pruebas de tests/ (pytest + Playwright)
+# en cada push a main, en cada pull request y a mano.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils
+          pip install -r tests/requirements.txt
+          python -m playwright install --with-deps chromium
+      - name: Pruebas (pytest)
+        run: pytest -q tests

@@ -2,7 +2,8 @@
 """Configuración común de la batería de pruebas de la app (pytest + Playwright/Chromium).
 
 Uso, desde la raíz del repositorio:  pytest -q tests
-Variables opcionales: APP_HTML (ruta de la app), JSPDF (copia local de jsPDF 2.5.1).
+Variables opcionales: APP_HTML (ruta de la app), JSPDF (copia local de jsPDF 2.5.1),
+CHROME (ruta de un Chrome/Chromium propio en lugar del de `playwright install chromium`).
 """
 import os, re, pathlib
 import pytest
@@ -39,7 +40,7 @@ def pw():
 
 @pytest.fixture(scope='session')
 def browser(pw):
-    b = pw.chromium.launch()
+    b = pw.chromium.launch(**({'executable_path': os.environ['CHROME']} if os.environ.get('CHROME') else {}))
     yield b
     b.close()
 
