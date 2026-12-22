@@ -202,6 +202,11 @@ def test_registro_largo(browser, tmp_path, segundos):
         f = tmp_path / 'largo.csv'
         f.write_text('Time,Channel: 1\n' + '\n'.join(f'{a:.6f},{b:.5f}' for a, b in zip(t, v)))
         a.set('#src', 'csv')
+        corto = tmp_path / 'corto.csv'
+        corto.write_text('Time,Channel: 1\n' + '\n'.join(f'{a:.6f},{b:.5f}' for a, b in zip(t[:500], v)))
+        a.pg.set_input_files('#csvF', str(corto))
+        a.settle()
+        assert a.pg.input_value('#csvT') == corto.read_text()
         t0 = time.time()
         a.pg.set_input_files('#csvF', str(f))
         a.settle()
@@ -209,6 +214,9 @@ def test_registro_largo(browser, tmp_path, segundos):
         assert a.text('#kPpv') != '—'
         assert a.errors == [], a.errors
         assert dur < 20, f'análisis lento: {dur:.1f} s'
+        # el fichero largo se analiza entero, pero no se copia en el cuadro de texto
+        assert f'{n} filas' in a.text('#csvI') and 'fichero largo' in a.text('#csvI')
+        assert a.pg.input_value('#csvT') == ''
     finally:
         a.pg.context.close()
 
