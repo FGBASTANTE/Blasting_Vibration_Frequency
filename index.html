@@ -426,7 +426,7 @@ function parseCsv(txt){const L=txt.split(/\r?\n/).filter(s=>s.trim());if(!L.leng
  const ti=hd.findIndex(h=>/^(time|tiempo|t|t \(s\)|time \(s\))$/i.test(h.trim()));let sr=NaN;
  if(ti>=0&&cols[ti].length>2){const df=[];for(let i=1;i<Math.min(cols[ti].length,500);i++)df.push(cols[ti][i]-cols[ti][i-1]);df.sort((a,b)=>a-b);const md=df[df.length>>1];if(md>0)sr=Math.round(1/md)}
  return{hd,cols,ti,sr}}
-function fillCsv(){const p=parseCsv($('csvT').value);csv=p;const sel=$('csvC');
+function fillCsv(txt=$('csvT').value){const p=parseCsv(txt);csv=p;const sel=$('csvC');
  if(!p){sel.innerHTML='';$('csvI').textContent='No se encontraron filas numéricas.';return}
  const opts=p.hd.map((h,k)=>k===p.ti?'':`<option value="${k}">${esc(h)}</option>`).join('');sel.innerHTML=opts;
  const ch=p.hd.findIndex((h,k)=>k!==p.ti&&/channel|canal|vel|ppv|v/i.test(h));if(ch>=0)sel.value=String(ch);
@@ -531,7 +531,9 @@ $('synP').addEventListener('change',()=>{const p=PRE[$('synP').value];syn=p.c.ma
 $('synB').addEventListener('input',e=>{const t=e.target;if(t.dataset.i==null)return;syn[+t.dataset.i][+t.dataset.j]=+t.value||0;go()});
 $('synB').addEventListener('click',e=>{const d=e.target.dataset.del;if(d==null)return;syn.splice(+d,1);synRows();go()});
 $('synAdd').addEventListener('click',()=>{syn.push([5,20,syn.length?syn[syn.length-1][2]+25:0,30]);synRows();go()});
-$('csvF').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$('csvT').value=r.result;fillCsv();go()};r.readAsText(f)});
+$('csvF').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{
+ // un fichero largo no se copia en el cuadro: con decenas de miles de líneas, algunos navegadores (Chrome 161) tardan minutos en mostrarlo
+ const txt=r.result,largo=txt.split('\n',5001).length>5000;$('csvT').value=largo?'':txt;fillCsv(txt);if(largo&&csv)$('csvI').textContent+=' · fichero largo: se analiza entero, pero no se copia en el cuadro de texto';go()};r.readAsText(f)});
 $('csvT').addEventListener('input',()=>{clearTimeout(tmr);tmr=setTimeout(()=>{fillCsv();analyze()},400)});
 const copy=(txt,msg)=>{navigator.clipboard.writeText(txt).then(()=>{$('cpM').textContent=msg},()=>{$('cpM').textContent='El navegador no permitió copiar.'})};
 $('cpH').addEventListener('click',()=>{if(!S)return;copy('n;t_ms;semiperiodo_ms;f_Hz;ppv_mm_s\n'+S.hc.map(h=>[h.j+1,nf(h.t,3),nf(h.T,3),nf(h.f,3),nf(h.v,4)].join(';')).join('\n'),'Tabla de semiciclos copiada.')});
